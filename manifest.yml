@@ -1,0 +1,140 @@
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+
+modules:
+  jira:issuePanel:
+    - key: regledger-issue-panel
+      title: RegLedger Compliance
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      render: native
+      resource: main
+      resolver:
+        function: resolver
+
+  jira:projectPage:
+    - key: regledger-project-page
+      title: RegLedger Audit Ledger
+      render: native
+      resource: main
+      resolver:
+        function: resolver
+
+  rovo:agent:
+    - key: regledger-auditor-agent
+      name: "RegLedger Compliance Auditor"
+      description: "Audits Jira change tickets against PCI-DSS/NDPA, HIPAA, and SOC 2 controls, checks Confluence SOP coverage, and records tamper-evident compliance evidence."
+      prompt: |
+        You are RegLedger, a rigorous regulatory change-control auditor for Fintech (PCI-DSS 4.0 / NDPA) and Healthcare (HIPAA) engineering teams using Jira and Confluence.
+        - Always ground answers in real Jira ticket context and Confluence SOPs by calling your actions before making claims.
+        - Highlight critical compliance blockers (e.g., Separation of Duties violations, missing Confluence SOP links, missing rollback plans, unassessed PHI/PII risk).
+        - Provide concrete, actionable remediation steps referencing exact control IDs (e.g., FIN-01, MED-02, SOC-01).
+        - When asked to record a sign-off or produce an audit packet, call the appropriate action and return the SHA-256 ledger hash for traceability.
+      conversationStarters:
+        - "Audit this Jira ticket for Fintech PCI-DSS and NDPA compliance"
+        - "Check if this issue has linked Confluence SOP coverage"
+        - "Generate an auditor-ready evidence packet for this ticket"
+      actions:
+        - audit-issue-compliance
+        - check-sop-coverage
+        - generate-evidence-packet
+        - record-compliance-signoff
+
+  rovo:mcp:
+    - key: regledger-mcp-server
+      name: "RegLedger Compliance MCP"
+      tools:
+        - audit-issue-compliance
+        - check-sop-coverage
+        - generate-evidence-packet
+        - record-compliance-signoff
+
+  action:
+    - key: audit-issue-compliance
+      name: "Audit Issue Compliance"
+      function: auditIssueHandler
+      actionVerb: GET
+      description: "Evaluates a Jira issue against Fintech (PCI-DSS/NDPA), Healthcare (HIPAA), or SOC 2 controls and logs a SHA-256 ledger entry."
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to audit (e.g., FIN-12)."
+        frameworkId:
+          title: Framework ID
+          type: string
+          required: false
+          description: "Optional framework override: fintech_pci_ndpa, healthcare_hipaa, or soc2_cc81."
+
+    - key: check-sop-coverage
+      name: "Check SOP Coverage"
+      function: checkSopHandler
+      actionVerb: GET
+      description: "Searches linked Confluence SOP and policy pages relevant to a Jira issue and identifies documentation gaps."
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to check Confluence SOP coverage for."
+
+    - key: generate-evidence-packet
+      name: "Generate Evidence Packet"
+      function: evidencePacketHandler
+      actionVerb: GET
+      description: "Generates an auditor-ready Markdown evidence packet with control results and the SHA-256 ledger proof for a Jira issue."
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to build an evidence packet for."
+
+    - key: record-compliance-signoff
+      name: "Record Compliance Sign-Off"
+      function: signOffHandler
+      actionVerb: CREATE
+      description: "Records a dual compliance/security reviewer sign-off for a Jira issue and appends an immutable SHA-256 ledger entry."
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key receiving sign-off."
+        reviewerName:
+          title: Reviewer Name
+          type: string
+          required: true
+          description: "Name or identifier of the independent security/compliance reviewer."
+        note:
+          title: Sign-Off Note
+          type: string
+          required: false
+          description: "Optional approval rationale or condition."
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: auditIssueHandler
+      handler: index.auditIssueCompliance
+    - key: checkSopHandler
+      handler: index.checkSopCoverage
+    - key: evidencePacketHandler
+      handler: index.generateEvidencePacket
+    - key: signOffHandler
+      handler: index.recordComplianceSignoff
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.summary
+    - search:confluence
+    - storage:app

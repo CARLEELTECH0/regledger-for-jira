@@ -1,0 +1,29 @@
+{
+  "name": "regledger-for-jira",
+  "version": "1.0.0",
+  "description": "RegLedger for Jira — Regulatory Change-Control & Tamper-Evident Evidence Engine for Fintech & Healthcare teams on Atlassian Forge (with Rovo Agent & MCP)",
+  "main": "src/index.ts",
+  "type": "commonjs",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/engine/*.test.ts",
+    "lint:forge": "npx forge lint",
+    "deploy": "npx forge deploy"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@forge/api": "^6.0.0",
+    "@forge/bridge": "^5.0.0",
+    "@forge/kvs": "^1.0.0",
+    "@forge/react": "^11.0.0",
+    "@forge/resolver": "^1.6.0",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@forge/cli": "^16.1.0",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.12",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
