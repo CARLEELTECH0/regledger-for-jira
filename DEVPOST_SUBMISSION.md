@@ -45,6 +45,18 @@ Yet engineering teams still rush Friday hotfixes in Jira writing *"no rollback p
 
 ---
 
+## Out-of-the-Box Adoption, Security & Organizational Roles
+
+- **Zero-Migration Adoption:** Teams install RegLedger once on Jira/Confluence Cloud, configure their Organization Name, Industry Rulepack (Fintech PCI-DSS/NDPA, Healthcare HIPAA, or SOC 2), Default Confluence Space, and optional Custom Controls in the **Setup & Integrations** tab, and drop the generated GitHub Actions release-gate YAML into CI/CD.
+- **Zero-External-Server Security:** Runs 100% serverless on Atlassian Forge (`nodejs22.x`) with tenant-isolated `@forge/kvs` storage. Never ingests or stores raw PANs, BVNs, or patient ePHI, and keeps external `rovo:mcp` tools off until explicitly enabled by an Org Admin.
+- **Who Uses It:**
+  - **Engineers** use the **Guided Compliance Input Form** inside the Jira Issue Panel to capture rollback plans, data impact, SOP links, and QA proof while working.
+  - **AppSec / Tech Leads** verify independent peer review and clear blockers.
+  - **Compliance Officers, DPOs (NDPA) & CISOs** configure custom org controls, record role-attributed dual sign-offs, query Rovo, and publish Confluence Audit Certificates.
+  - **External Auditors & Partner Banks** review timestamped Confluence certificates and SHA-256 ledger hashes.
+
+---
+
 ## Testing Instructions for Judges
 1. Install the app on a Jira + Confluence Cloud site via the submitted Forge installation link (or deploy from this repository via `forge register && forge deploy && forge install`).
 2. Open any Jira issue and click **RegLedger Compliance** to run a negation-aware audit, record an independent dual sign-off, post an ADF comment + label, or click **Publish Confluence Certificate**.

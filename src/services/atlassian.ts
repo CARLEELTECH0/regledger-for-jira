@@ -6,12 +6,21 @@ import {
   evaluateIssueCompliance,
   formatAuditCommentAdf,
   formatConfluenceCertificateStorageXml,
+  formatGuidedEvidenceCommentAdf,
+  generateCiCdGateYaml,
   GraphSummary,
+  GuidedEvidenceInput,
   IssueContext,
   LinkedPage,
   SignOffRecord,
 } from '../engine/auditor';
-import { FrameworkId, isFrameworkId } from '../engine/frameworks';
+import {
+  createDefaultProjectConfig,
+  CustomControlRule,
+  FrameworkId,
+  isFrameworkId,
+  ProjectComplianceConfig,
+} from '../engine/frameworks';
 import {
   appendLedgerEntry,
   ChainVerificationResult,
@@ -19,21 +28,76 @@ import {
   verifyLedgerChain,
 } from '../engine/ledger';
 
+const CONFIG_KEY_PREFIX = 'config:';
 const FRAMEWORK_KEY_PREFIX = 'framework:';
 const SIGNOFF_KEY_PREFIX = 'signoff:';
 const LEDGER_KEY_PREFIX = 'ledger:';
 
+export async function getProjectConfig(
+  projectKey: string
+): Promise<ProjectComplianceConfig> {
+  const saved = await kvs.get<Partial<ProjectComplianceConfig>>(
+    `${CONFIG_KEY_PREFIX}${projectKey}`
+  );
+  if (saved && isFrameworkId(saved.frameworkId)) {
+    const defaults = createDefaultProjectConfig(saved.frameworkId);
+    return {
+      organizationName: saved.organizationName?.trim() || defaults.organizationName,
+      frameworkId: saved.frameworkId,
+      defaultConfluenceSpace: saved.defaultConfluenceSpace?.trim() || '',
+      authorizedApprovers:
+        Array.isArray(saved.authorizedApprovers) && saved.authorizedApprovers.length
+          ? saved.authorizedApprovers
+          : defaults.authorizedApprovers,
+      customControls: Array.isArray(saved.customControls) ? saved.customControls : [],
+    };
+  }
+  const legacyFramework = await kvs.get<string>(`${FRAMEWORK_KEY_PREFIX}${projectKey}`);
+  return createDefaultProjectConfig(
+    isFrameworkId(legacyFramework) ? legacyFramework : 'fintech_pci_ndpa'
+  );
+}
+
+export async function saveProjectConfig(
+  projectKey: string,
+  patch: Partial<ProjectComplianceConfig>
+): Promise<ProjectComplianceConfig> {
+  const current = await getProjectConfig(projectKey);
+  const next: ProjectComplianceConfig = {
+    organizationName:
+      patch.organizationName !== undefined
+        ? patch.organizationName.trim() || current.organizationName
+        : current.organizationName,
+    frameworkId: isFrameworkId(patch.frameworkId)
+      ? patch.frameworkId
+      : current.frameworkId,
+    defaultConfluenceSpace:
+      patch.defaultConfluenceSpace !== undefined
+        ? patch.defaultConfluenceSpace.trim()
+        : current.defaultConfluenceSpace,
+    authorizedApprovers: Array.isArray(patch.authorizedApprovers)
+      ? patch.authorizedApprovers
+      : current.authorizedApprovers,
+    customControls: Array.isArray(patch.customControls)
+      ? patch.customControls
+      : current.customControls,
+  };
+  await kvs.set(`${CONFIG_KEY_PREFIX}${projectKey}`, next);
+  await kvs.set(`${FRAMEWORK_KEY_PREFIX}${projectKey}`, next.frameworkId);
+  return next;
+}
+
 export async function getProjectFramework(projectKey: string): Promise<FrameworkId> {
-  const saved = await kvs.get<string>(`${FRAMEWORK_KEY_PREFIX}${projectKey}`);
-  return isFrameworkId(saved) ? saved : 'fintech_pci_ndpa';
+  const cfg = await getProjectConfig(projectKey);
+  return cfg.frameworkId;
 }
 
 export async function setProjectFramework(
   projectKey: string,
   frameworkId: FrameworkId
 ): Promise<FrameworkId> {
-  await kvs.set(`${FRAMEWORK_KEY_PREFIX}${projectKey}`, frameworkId);
-  return frameworkId;
+  const cfg = await saveProjectConfig(projectKey, { frameworkId });
+  return cfg.frameworkId;
 }
 
 export async function getIssueSignOff(issueKey: string): Promise<SignOffRecord | undefined> {
@@ -209,7 +273,6 @@ export async function fetchTeamworkGraphContext(
     ...(issue.unresolvedBlockers || []).map((b) => `Blocking Issue: ${b}`),
   ];
 
-  // Query Atlassian GraphQL / Teamwork Graph when available in user/app context
   try {
     const query = `
       query RegLedgerGraph($key: String!) {
@@ -255,17 +318,19 @@ export async function runAndRecordIssueAudit(
   report: AuditReport;
   ledgerEntry: LedgerEntry;
   verification: ChainVerificationResult;
+  config: ProjectComplianceConfig;
 }> {
   const issue = await fetchIssueContext(issueKey);
-  const frameworkId = frameworkOverride || (await getProjectFramework(issue.projectKey));
-  const report = evaluateIssueCompliance(issue, frameworkId);
+  const cfg = await getProjectConfig(issue.projectKey);
+  const frameworkId = frameworkOverride || cfg.frameworkId;
+  const report = evaluateIssueCompliance(issue, frameworkId, cfg.customControls);
   const { entry, verification } = await appendProjectLedger(
     issue.projectKey,
     report,
     actor,
     'AUDIT'
   );
-  return { report, ledgerEntry: entry, verification };
+  return { report, ledgerEntry: entry, verification, config: cfg };
 }
 
 async function applyVerdictLabels(issueKey: string, verdict: AuditReport['verdict']): Promise<string> {
@@ -284,6 +349,61 @@ async function applyVerdictLabels(issueKey: string, verdict: AuditReport['verdic
     }),
   });
   return labelApplied;
+}
+
+export async function submitGuidedComplianceEvidence(
+  issueKey: string,
+  input: GuidedEvidenceInput
+): Promise<{
+  report: AuditReport;
+  ledgerEntry: LedgerEntry;
+  verification: ChainVerificationResult;
+  config: ProjectComplianceConfig;
+  labelApplied: string;
+}> {
+  const hasAny =
+    Boolean(input.rollbackPlan?.trim()) ||
+    Boolean(input.dataImpact?.trim()) ||
+    Boolean(input.sopUrl?.trim()) ||
+    Boolean(input.testingEvidence?.trim());
+
+  if (!hasAny) {
+    throw new Error('Provide at least one compliance evidence field before saving.');
+  }
+
+  const body = formatGuidedEvidenceCommentAdf(input);
+  const commentRes = await api
+    .asApp()
+    .requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body }),
+    });
+
+  if (!commentRes.ok) {
+    throw new Error(`Failed to save evidence comment (${commentRes.status})`);
+  }
+
+  if (input.sopUrl?.trim()) {
+    await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/remotelink`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        object: {
+          url: input.sopUrl.trim(),
+          title: 'Linked Confluence Compliance SOP',
+        },
+      }),
+    });
+  }
+
+  const audit = await runAndRecordIssueAudit(
+    issueKey,
+    undefined,
+    'Guided-Evidence-Input'
+  );
+  const labelApplied = await applyVerdictLabels(issueKey, audit.report.verdict);
+  return { ...audit, labelApplied };
 }
 
 export async function postAuditCommentAndLabel(
@@ -336,19 +456,23 @@ export async function publishConfluenceAuditCertificate(
   score: number;
   ledgerHash: string;
 }> {
-  const { report, ledgerEntry } = await runAndRecordIssueAudit(
+  const { report, ledgerEntry, config } = await runAndRecordIssueAudit(
     issueKey,
     undefined,
     'Confluence-Publisher'
   );
   const graphSummary = await fetchTeamworkGraphContext(issueKey);
-  const targetSpace = spaceKey?.trim() || (await resolveDefaultConfluenceSpace());
+  const targetSpace =
+    spaceKey?.trim() ||
+    config.defaultConfluenceSpace ||
+    (await resolveDefaultConfluenceSpace());
 
   const title = `RegLedger Audit Certificate — ${issueKey} (${report.verdict} ${report.score}/100) [${ledgerEntry.index}]`;
   const storageValue = formatConfluenceCertificateStorageXml(
     report,
     ledgerEntry,
-    graphSummary
+    graphSummary,
+    config.organizationName
   );
 
   const createRes = await api
@@ -385,7 +509,6 @@ export async function publishConfluenceAuditCertificate(
       ? `${created._links.base}${created._links.webui}`
       : `/wiki/spaces/${targetSpace}/pages/${created.id}`;
 
-  // Link certificate back to Jira issue as a remote link
   await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/remotelink`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -419,6 +542,7 @@ export async function handleIssueUpdatedEvent(issueKey: string): Promise<void> {
 export async function saveComplianceSignOff(
   issueKey: string,
   reviewerName: string,
+  reviewerRole = 'AppSec Lead',
   note?: string
 ): Promise<{
   report: AuditReport;
@@ -427,31 +551,82 @@ export async function saveComplianceSignOff(
 }> {
   const signOff: SignOffRecord = {
     reviewerName: reviewerName.trim(),
+    reviewerRole: reviewerRole.trim() || 'AppSec Lead',
     signedOffAt: new Date().toISOString(),
     note: note?.trim(),
   };
   await kvs.set(`${SIGNOFF_KEY_PREFIX}${issueKey}`, signOff);
 
   const issue = await fetchIssueContext(issueKey);
-  const frameworkId = await getProjectFramework(issue.projectKey);
-  const report = evaluateIssueCompliance(issue, frameworkId);
+  const cfg = await getProjectConfig(issue.projectKey);
+  const report = evaluateIssueCompliance(issue, cfg.frameworkId, cfg.customControls);
+  const actorLabel = `${signOff.reviewerName} (${signOff.reviewerRole})`;
   const { entry, verification } = await appendProjectLedger(
     issue.projectKey,
     report,
-    reviewerName,
+    actorLabel,
     'SIGNOFF',
     note
   );
   return { report, ledgerEntry: entry, verification };
 }
 
+export interface SecurityArchitectureSummary {
+  dataResidency: string;
+  externalServers: string;
+  sensitiveDataPolicy: string;
+  mcpGovernance: string;
+  roles: Array<{ role: string; surface: string; responsibility: string }>;
+}
+
+export function getSecurityArchitectureSummary(): SecurityArchitectureSummary {
+  return {
+    dataResidency:
+      '100% serverless on Atlassian Forge (nodejs22.x). All ledger entries and org policies stay inside tenant-isolated @forge/kvs.',
+    externalServers: 'Zero external backend servers or third-party databases.',
+    sensitiveDataPolicy:
+      'Evaluates change-control evidence only; never stores raw PANs, BVNs, or patient ePHI.',
+    mcpGovernance:
+      'External rovo:mcp tool access stays disabled by default until explicitly enabled by an Atlassian Org Admin.',
+    roles: [
+      {
+        role: 'Engineers (Payments / Health / Core)',
+        surface: 'Jira Issue Panel (Guided Form)',
+        responsibility:
+          'Fill rollback plans, data impact, Confluence SOP links, and QA evidence before shipping.',
+      },
+      {
+        role: 'AppSec & Tech Leads',
+        surface: 'Jira Comments + Dual Sign-Off',
+        responsibility:
+          'Perform independent peer review and clear blocking security tickets to enforce Separation of Duties.',
+      },
+      {
+        role: 'Compliance Officers, DPOs (NDPA) & CISOs',
+        surface: 'Project Ledger, Setup & Rovo',
+        responsibility:
+          'Configure org frameworks/custom controls, record role-attributed dual sign-offs, and publish Confluence certificates.',
+      },
+      {
+        role: 'External Auditors & Partner Banks',
+        surface: 'Confluence Certificates & Evidence Packets',
+        responsibility:
+          'Inspect timestamped Confluence audit certificates and SHA-256 ledger digests without spreadsheet hunting.',
+      },
+    ],
+  };
+}
+
 export async function getProjectComplianceSnapshot(projectKey: string): Promise<{
   frameworkId: FrameworkId;
+  config: ProjectComplianceConfig;
   issues: AuditReport[];
   ledger: LedgerEntry[];
   verification: ChainVerificationResult;
+  ciCdSnippet: string;
+  securitySummary: SecurityArchitectureSummary;
 }> {
-  const frameworkId = await getProjectFramework(projectKey);
+  const config = await getProjectConfig(projectKey);
   const jql = `project = "${projectKey}" ORDER BY updated DESC`;
   const res = await api
     .asApp()
@@ -493,7 +668,8 @@ export async function getProjectComplianceSnapshot(projectKey: string): Promise<
           linkedConfluencePages: [],
           signOff,
         },
-        frameworkId
+        config.frameworkId,
+        config.customControls as CustomControlRule[]
       );
       reports.push(report);
     }
@@ -501,9 +677,12 @@ export async function getProjectComplianceSnapshot(projectKey: string): Promise<
 
   const ledger = await getProjectLedger(projectKey);
   return {
-    frameworkId,
+    frameworkId: config.frameworkId,
+    config,
     issues: reports,
     ledger,
     verification: verifyLedgerChain(ledger),
+    ciCdSnippet: generateCiCdGateYaml(projectKey),
+    securitySummary: getSecurityArchitectureSummary(),
   };
 }

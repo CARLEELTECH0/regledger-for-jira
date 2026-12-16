@@ -7,10 +7,19 @@ import {
   formatAuditCommentAdf,
   formatConfluenceCertificateStorageXml,
   formatEvidencePacketMarkdown,
+  formatGuidedEvidenceCommentAdf,
+  generateCiCdGateYaml,
   GraphSummary,
   IssueContext,
 } from '../src/engine/auditor';
-import { FRAMEWORKS, FrameworkId, isFrameworkId } from '../src/engine/frameworks';
+import {
+  createDefaultProjectConfig,
+  CustomControlRule,
+  FRAMEWORKS,
+  FrameworkId,
+  isFrameworkId,
+  ProjectComplianceConfig,
+} from '../src/engine/frameworks';
 import {
   appendLedgerEntry,
   LedgerEntry,
@@ -21,6 +30,7 @@ const PORT = Number(process.env.DEMO_PORT || 4173);
 
 interface DemoState {
   frameworkId: FrameworkId;
+  config: ProjectComplianceConfig;
   issues: Record<string, IssueContext>;
   ledger: LedgerEntry[];
   publishedCert?: {
@@ -93,6 +103,7 @@ function createInitialState(): DemoState {
 
   const state: DemoState = {
     frameworkId: 'fintech_pci_ndpa',
+    config: createDefaultProjectConfig('fintech_pci_ndpa'),
     issues: { 'FIN-42': fin42, 'MED-12': med12 },
     ledger: [],
   };
@@ -149,7 +160,11 @@ function recordAudit(issueKey: string, actor: string, fw?: FrameworkId): {
 } {
   const issue = state.issues[issueKey];
   const frameworkId = fw || state.frameworkId;
-  const report = evaluateIssueCompliance(issue, frameworkId);
+  const report = evaluateIssueCompliance(
+    issue,
+    frameworkId,
+    state.config.customControls
+  );
   const appended = appendLedgerEntry(state.ledger, {
     issueKey: report.issueKey,
     projectKey: report.projectKey,
@@ -198,17 +213,20 @@ const server = http.createServer(async (req, res) => {
     const issue = state.issues[activeKey] || state.issues['FIN-42'];
     const fw: FrameworkId =
       activeKey === 'MED-12' ? 'healthcare_hipaa' : state.frameworkId;
-    const report = evaluateIssueCompliance(issue, fw);
+    const report = evaluateIssueCompliance(issue, fw, state.config.customControls);
     const verification = verifyLedgerChain(state.ledger);
     const graph = buildGraphSummary(issue);
     const projectReports = Object.values(state.issues).map((iss) =>
       evaluateIssueCompliance(
         iss,
-        iss.issueKey === 'MED-12' ? 'healthcare_hipaa' : state.frameworkId
+        iss.issueKey === 'MED-12' ? 'healthcare_hipaa' : state.frameworkId,
+        state.config.customControls
       )
     );
     sendJson(res, 200, {
       frameworkId: state.frameworkId,
+      config: state.config,
+      ciCdSnippet: generateCiCdGateYaml(issue.projectKey),
       frameworks: Object.values(FRAMEWORKS),
       issue,
       report,
@@ -263,27 +281,85 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/guided-evidence') {
+    const body = await readBody(req);
+    const issueKey = String(body.issueKey || 'FIN-42');
+    const issue = state.issues[issueKey];
+    if (!issue) return sendJson(res, 404, { error: 'Not found' });
+
+    const rollbackPlan = String(body.rollbackPlan || '').trim();
+    const dataImpact = String(body.dataImpact || '').trim();
+    const sopUrl = String(body.sopUrl || '').trim();
+    const testingEvidence = String(body.testingEvidence || '').trim();
+
+    const guidedAdf = formatGuidedEvidenceCommentAdf({
+      rollbackPlan,
+      dataImpact,
+      sopUrl,
+      testingEvidence,
+    });
+    issue.comments.push(guidedAdf);
+    if (sopUrl) {
+      issue.linkedConfluencePages.push({
+        id: 'custom-sop',
+        title: 'Linked Confluence Compliance SOP',
+        url: sopUrl,
+      });
+    }
+    const { report, entry } = recordAudit(issueKey, 'Guided-Evidence-Input');
+    issue.labels = issue.labels
+      .filter((l) => l !== 'regledger-passed' && l !== 'regledger-blocked')
+      .concat(report.verdict === 'PASS' ? 'regledger-passed' : 'regledger-blocked');
+    sendJson(res, 200, { ok: true, report, entry });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/config') {
+    const body = await readBody(req);
+    if (typeof body.organizationName === 'string' && body.organizationName.trim()) {
+      state.config.organizationName = body.organizationName.trim();
+    }
+    if (typeof body.defaultConfluenceSpace === 'string') {
+      state.config.defaultConfluenceSpace = body.defaultConfluenceSpace.trim();
+    }
+    if (isFrameworkId(body.frameworkId)) {
+      state.frameworkId = body.frameworkId;
+      state.config.frameworkId = body.frameworkId;
+    }
+    if (Array.isArray(body.customControls)) {
+      state.config.customControls = body.customControls as CustomControlRule[];
+    }
+    sendJson(res, 200, { ok: true, config: state.config });
+    return;
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/signoff') {
     const body = await readBody(req);
     const issueKey = String(body.issueKey || 'FIN-42');
-    const reviewerName = String(body.reviewerName || 'Dr. Amaka (CISO)');
+    const reviewerName = String(body.reviewerName || 'Dr. Amaka');
+    const reviewerRole = String(body.reviewerRole || 'CISO');
     const note = String(body.note || 'Approved for regulated production release');
     const issue = state.issues[issueKey];
     if (!issue) return sendJson(res, 404, { error: 'Not found' });
 
     issue.signOff = {
       reviewerName,
+      reviewerRole,
       signedOffAt: new Date().toISOString(),
       note,
     };
-    const report = evaluateIssueCompliance(issue, state.frameworkId);
+    const report = evaluateIssueCompliance(
+      issue,
+      state.frameworkId,
+      state.config.customControls
+    );
     const appended = appendLedgerEntry(state.ledger, {
       issueKey: report.issueKey,
       projectKey: report.projectKey,
       frameworkId: report.frameworkId,
       verdict: report.verdict,
       score: report.score,
-      actor: reviewerName,
+      actor: `${reviewerName} (${reviewerRole})`,
       eventType: 'SIGNOFF',
       note,
       timestamp: new Date().toISOString(),

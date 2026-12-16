@@ -44,6 +44,10 @@ flowchart LR
 - **Teamwork Graph Context:** Queries `api.asApp().requestGraph` with cross-product fallback to map connected people, issues, and Confluence SOPs.
 - **Rovo Agent + Atlassian MCP (`manifest.yml`):** Exposes `audit-issue-compliance`, `check-sop-coverage`, `generate-evidence-packet`, `record-compliance-signoff`, `publish-confluence-certificate`, and `inspect-teamwork-context`.
 - **Tamper-Evident SHA-256 Ledger (`src/engine/ledger.ts`):** Hash-chained audit blocks in `@forge/kvs` with instant integrity verification.
+- **Out-of-the-Box Guided Inputs, Custom Org Controls & CI/CD Gate:**
+  - **Guided Compliance Input Form** inside the Jira Issue Panel so engineers can fill missing rollback, privacy/PHI, SOP URL, and QA evidence in one click.
+  - **Setup & Integrations Tab** on the Project Page for Organization Name, Default Confluence Space, Custom Organization Controls (e.g., CBN/internal rules), and copy-paste GitHub Actions release gate YAML.
+  - **Security & Roles Tab** documenting zero-external-server Forge tenancy and the 4-role operating model (Engineers, AppSec/Tech Leads, Compliance/DPO/CISO, External Auditors).
 
 ---
 

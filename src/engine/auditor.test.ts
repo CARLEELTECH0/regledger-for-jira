@@ -6,6 +6,8 @@ import {
   formatAuditCommentAdf,
   formatConfluenceCertificateStorageXml,
   formatEvidencePacketMarkdown,
+  formatGuidedEvidenceCommentAdf,
+  generateCiCdGateYaml,
   IssueContext,
 } from './auditor';
 import { appendLedgerEntry, verifyLedgerChain } from './ledger';
@@ -89,6 +91,48 @@ test('negation-aware engine rejects deferral phrases like "no rollback plan yet"
   assert.equal(report.verdict, 'BLOCKED');
 });
 
+test('custom organization controls evaluate with negation awareness', () => {
+  const customRules = [
+    {
+      id: 'CBN-01',
+      title: 'CBN Settlement Sign-Off',
+      citation: 'Central Bank Settlement Guideline',
+      requiredKeyword: 'cbn,settlement',
+      severity: 'high' as const,
+      remediation: 'Confirm CBN settlement limit compliance.',
+    },
+  ];
+
+  const baseIssue: IssueContext = {
+    issueKey: 'FIN-55',
+    projectKey: 'FIN',
+    summary: 'Instant bank payout rail',
+    description:
+      'PAN tokenized for NDPA. Rollback via feature flag. QA passed. We have no CBN approval yet.',
+    status: 'In Review',
+    assigneeAccountId: 'dev-1',
+    reporterAccountId: 'pm-2',
+    labels: [],
+    comments: [],
+    linkedConfluencePages: [{ title: 'SOP', url: 'https://example.atlassian.net/wiki/1' }],
+  };
+
+  const failedCustom = evaluateIssueCompliance(baseIssue, 'fintech_pci_ndpa', customRules);
+  const cbnFail = failedCustom.controls.find((c) => c.id === 'CBN-01');
+  assert.equal(cbnFail?.passed, false);
+  assert.match(cbnFail?.evidence || '', /Negation\/deferral caught/);
+
+  const passingIssue: IssueContext = {
+    ...baseIssue,
+    description:
+      'PAN tokenized for NDPA. Rollback via feature flag. QA passed. CBN settlement limit verified.',
+  };
+  const passedCustom = evaluateIssueCompliance(passingIssue, 'fintech_pci_ndpa', customRules);
+  const cbnPass = passedCustom.controls.find((c) => c.id === 'CBN-01');
+  assert.equal(cbnPass?.passed, true);
+  assert.equal(passedCustom.score, 100);
+});
+
 test('unresolved Jira blockers force BLOCKED verdict even when controls pass', () => {
   const issue: IssueContext = {
     issueKey: 'FIN-88',
@@ -143,7 +187,7 @@ test('independent peer-review comment from non-assignee satisfies QA/review cont
   assert.match(fin05?.evidence || '', /Tunde AppSec/);
 });
 
-test('evaluateIssueCompliance supports Healthcare HIPAA dual sign-off override', () => {
+test('evaluateIssueCompliance supports Healthcare HIPAA dual sign-off override with role', () => {
   const issue: IssueContext = {
     issueKey: 'MED-12',
     projectKey: 'MED',
@@ -159,7 +203,8 @@ test('evaluateIssueCompliance supports Healthcare HIPAA dual sign-off override',
       { title: 'Clinical Risk Analysis SOP', url: 'https://example.atlassian.net/wiki/med' },
     ],
     signOff: {
-      reviewerName: 'Dr. Amaka (CISO)',
+      reviewerName: 'Dr. Amaka',
+      reviewerRole: 'Data Protection Officer (DPO)',
       signedOffAt: '2026-12-15T12:00:00.000Z',
       note: 'Reviewed ePHI encryption scope',
     },
@@ -168,6 +213,9 @@ test('evaluateIssueCompliance supports Healthcare HIPAA dual sign-off override',
   const report = evaluateIssueCompliance(issue, 'healthcare_hipaa');
   assert.equal(report.score, 100);
   assert.equal(report.verdict, 'PASS');
+  const md = formatEvidencePacketMarkdown(report, undefined, 'Lagos HealthNet');
+  assert.match(md, /Lagos HealthNet/);
+  assert.match(md, /Data Protection Officer \(DPO\)/);
 });
 
 test('SHA-256 hash-chained ledger detects tampering on any historical block', () => {
@@ -204,7 +252,7 @@ test('SHA-256 hash-chained ledger detects tampering on any historical block', ()
   assert.equal(broken.brokenAtIndex, 0);
 });
 
-test('formatters output valid ADF, Markdown packet, and Confluence Storage XHTML', () => {
+test('formatters, guided evidence ADF, and CI/CD gate generator output valid payloads', () => {
   const report = evaluateIssueCompliance(
     {
       issueKey: 'FIN-42',
@@ -217,6 +265,11 @@ test('formatters output valid ADF, Markdown packet, and Confluence Storage XHTML
       labels: [],
       comments: [],
       linkedConfluencePages: [{ title: 'SOP', url: 'https://example.atlassian.net/wiki/1' }],
+      signOff: {
+        reviewerName: 'Ada',
+        reviewerRole: 'CISO',
+        signedOffAt: '2026-12-16T09:00:00.000Z',
+      },
     },
     'fintech_pci_ndpa'
   );
@@ -233,17 +286,29 @@ test('formatters output valid ADF, Markdown packet, and Confluence Storage XHTML
 
   const adf = formatAuditCommentAdf(report, entry);
   assert.equal(adf.type, 'doc');
-  const md = formatEvidencePacketMarkdown(report, entry);
-  assert.match(md, /SHA-256 Hash/);
-  assert.match(md, new RegExp(entry.hash));
-
-  const xml = formatConfluenceCertificateStorageXml(report, entry, {
-    source: 'teamwork_graph',
-    nodesCount: 4,
-    edgesCount: 3,
-    connectedEntities: ['Jira Issue: FIN-42', 'Confluence SOP: SOP'],
+  const guidedAdf = formatGuidedEvidenceCommentAdf({
+    rollbackPlan: 'Feature flag PAYOUT_V2=false',
+    dataImpact: 'PAN tokenized',
   });
-  assert.match(xml, /RegLedger Regulatory Audit Certificate/);
-  assert.match(xml, /Teamwork Graph Context/);
+  assert.equal(guidedAdf.type, 'doc');
+  assert.match(JSON.stringify(guidedAdf), /PAYOUT_V2=false/);
+
+  const xml = formatConfluenceCertificateStorageXml(
+    report,
+    entry,
+    {
+      source: 'teamwork_graph',
+      nodesCount: 4,
+      edgesCount: 3,
+      connectedEntities: ['Jira Issue: FIN-42', 'Confluence SOP: SOP'],
+    },
+    'NaijaPay Ltd'
+  );
+  assert.match(xml, /NaijaPay Ltd/);
+  assert.match(xml, /CISO/);
   assert.match(xml, new RegExp(entry.hash));
+
+  const yaml = generateCiCdGateYaml('FIN');
+  assert.match(yaml, /regledger-passed/);
+  assert.match(yaml, /FIN-\[0-9\]\+/);
 });

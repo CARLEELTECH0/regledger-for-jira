@@ -11,6 +11,23 @@ export interface ControlDefinition {
   remediation: string;
 }
 
+export interface CustomControlRule {
+  id: string;
+  title: string;
+  citation: string;
+  requiredKeyword: string;
+  severity: ControlSeverity;
+  remediation: string;
+}
+
+export interface ProjectComplianceConfig {
+  organizationName: string;
+  frameworkId: FrameworkId;
+  defaultConfluenceSpace: string;
+  authorizedApprovers: string[];
+  customControls: CustomControlRule[];
+}
+
 export interface FrameworkDefinition {
   id: FrameworkId;
   name: string;
@@ -18,6 +35,25 @@ export interface FrameworkDefinition {
   industry: string;
   description: string;
   controls: ControlDefinition[];
+}
+
+export const DEFAULT_APPROVER_ROLES = [
+  'AppSec Lead',
+  'Data Protection Officer (DPO)',
+  'CISO',
+  'Clinical Safety Lead',
+];
+
+export function createDefaultProjectConfig(
+  frameworkId: FrameworkId = 'fintech_pci_ndpa'
+): ProjectComplianceConfig {
+  return {
+    organizationName: 'My Regulated Organization',
+    frameworkId,
+    defaultConfluenceSpace: '',
+    authorizedApprovers: [...DEFAULT_APPROVER_ROLES],
+    customControls: [],
+  };
 }
 
 export const FRAMEWORKS: Record<FrameworkId, FrameworkDefinition> = {

@@ -203,6 +203,7 @@
       <button id="tab-confluence" class="nav-tab">3. Confluence Certificate</button>
       <button id="tab-rovo" class="nav-tab">4. Rovo Agent &amp; MCP</button>
       <button id="tab-ledger" class="nav-tab">5. Project Audit Ledger</button>
+      <button id="tab-setup" class="nav-tab">6. Setup, Security &amp; Roles</button>
     </div>
   </header>
 
@@ -345,8 +346,29 @@
             <button id="btn-publish-cert" class="btn success">Publish Confluence Certificate</button>
           </div>
 
+          <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+            <h3>Guided Compliance Input (Out-of-the-Box Evidence Form)</h3>
+            <div class="input-row">
+              <input id="inRollback" placeholder="Rollback plan (e.g. Feature flag PAYOUT_V2=false)" />
+              <input id="inDataImpact" placeholder="Data impact (e.g. PAN tokenized; NDPA masked)" />
+            </div>
+            <div class="input-row">
+              <input id="inSopUrl" placeholder="Confluence SOP URL (e.g. https://site.atlassian.net/wiki/sop)" />
+              <input id="inTesting" placeholder="QA / test verification (e.g. Integration tests pass)" />
+            </div>
+            <div class="btn-row" style="margin-top:8px;">
+              <button id="btn-guided-save" class="btn primary">Save Evidence to Ticket &amp; Re-Audit</button>
+            </div>
+          </div>
+
           <div class="input-row">
-            <input id="reviewerInput" value="Dr. Amaka (CISO)" placeholder="Independent reviewer name" />
+            <select id="reviewerRoleInput">
+              <option value="CISO">CISO</option>
+              <option value="Data Protection Officer (DPO)">Data Protection Officer (DPO)</option>
+              <option value="AppSec Lead">AppSec Lead</option>
+              <option value="Clinical Safety Lead">Clinical Safety Lead</option>
+            </select>
+            <input id="reviewerInput" value="Dr. Amaka" placeholder="Independent reviewer name" />
             <button id="btn-signoff" class="btn primary">Record Dual Sign-Off</button>
           </div>
 
@@ -419,6 +441,46 @@
           <strong>What Solving This Prevents:</strong> Stops rushed hotfix breaches · Avoids multi-million-dollar NDPA, PCI-DSS &amp; HIPAA fines · Protects sponsor-bank partnerships · Replaces audit spreadsheet panic with tamper-proof proof.
         </div>
       </section>
+
+      <!-- VIEW 6: SETUP, SECURITY & ORGANIZATIONAL ROLES -->
+      <section id="view-setup" class="split hidden">
+        <div class="card">
+          <h2>Organization Setup &amp; Custom Controls</h2>
+          <div class="input-row">
+            <input id="cfgOrgName" placeholder="Organization Name (e.g. PayStack Core)" />
+            <input id="cfgSpaceKey" placeholder="Default Confluence Space (e.g. COMP)" />
+          </div>
+          <h3 style="margin-top:14px;">Add Custom Organization Control</h3>
+          <div class="input-row">
+            <input id="cfgRuleId" placeholder="ID (e.g. CBN-01)" />
+            <input id="cfgRuleTitle" placeholder="Title (e.g. CBN Settlement Approval)" />
+            <input id="cfgRuleKw" placeholder="Keywords (e.g. cbn,settlement)" />
+          </div>
+          <div class="btn-row">
+            <button id="btn-save-cfg" class="btn primary">Save Setup &amp; Custom Control</button>
+          </div>
+          <h3 style="margin-top:16px;">CI/CD Release Gate (GitHub Actions)</h3>
+          <pre id="cicdCode" class="code-box" style="max-height:210px;"></pre>
+        </div>
+
+        <div class="card">
+          <h2>Security Architecture &amp; Who Uses RegLedger</h2>
+          <div class="banner info" style="margin-bottom:12px;">
+            <strong>Zero-External-Server Security:</strong> Runs 100% inside Atlassian Forge Cloud (<code>nodejs22.x</code>) with tenant-isolated <code>@forge/kvs</code> storage. Never ingests or stores raw PANs, BVNs, or patient ePHI.
+          </div>
+          <table>
+            <thead>
+              <tr><th>Role</th><th>Where They Use It</th><th>Responsibility</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Engineers</strong></td><td>Jira Issue Panel (Guided Form)</td><td>Enter rollback plan, data impact, SOP link &amp; QA proof while coding.</td></tr>
+              <tr><td><strong>AppSec / Tech Leads</strong></td><td>Jira Comments &amp; Sign-Off</td><td>Perform independent peer review &amp; clear blocking security issues.</td></tr>
+              <tr><td><strong>Compliance / DPO / CISO</strong></td><td>Project Ledger, Setup &amp; Rovo</td><td>Configure frameworks/custom rules, record role sign-offs &amp; publish certificates.</td></tr>
+              <tr><td><strong>Auditors &amp; Partner Banks</strong></td><td>Confluence &amp; Evidence Packets</td><td>Verify timestamped Confluence certificates &amp; SHA-256 ledger digests.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -431,7 +493,7 @@
     let activeIssueKey = 'FIN-42';
 
     function showTab(name) {
-      for (const t of ['story', 'jira', 'confluence', 'rovo', 'ledger']) {
+      for (const t of ['story', 'jira', 'confluence', 'rovo', 'ledger', 'setup']) {
         document.getElementById('view-' + t).classList.toggle('hidden', t !== name);
         document.getElementById('tab-' + t).classList.toggle('active', t === name);
       }
@@ -452,6 +514,13 @@
       }
 
       document.getElementById('frameworkSelect').value = data.frameworkId;
+      if (data.config) {
+        document.getElementById('cfgOrgName').value = data.config.organizationName || '';
+        document.getElementById('cfgSpaceKey').value = data.config.defaultConfluenceSpace || '';
+      }
+      if (data.ciCdSnippet) {
+        document.getElementById('cicdCode').textContent = data.ciCdSnippet;
+      }
       document.getElementById('issueKeyLabel').textContent = data.issue.issueKey;
       document.getElementById('issueStatus').textContent = data.issue.status;
       document.getElementById('issueSummary').textContent = data.issue.summary;
@@ -530,6 +599,7 @@
     document.getElementById('tab-confluence').onclick = () => showTab('confluence');
     document.getElementById('tab-rovo').onclick = () => showTab('rovo');
     document.getElementById('tab-ledger').onclick = () => showTab('ledger');
+    document.getElementById('tab-setup').onclick = () => showTab('setup');
 
     document.getElementById('pick-fin42').onclick = () => { activeIssueKey = 'FIN-42'; refresh(); };
     document.getElementById('pick-med12').onclick = () => { activeIssueKey = 'MED-12'; refresh(); };
@@ -553,16 +623,65 @@
       refresh();
     };
 
-    document.getElementById('btn-signoff').onclick = async () => {
-      const reviewerName = document.getElementById('reviewerInput').value;
-      const res = await fetch('/api/signoff', {
+    document.getElementById('btn-guided-save').onclick = async () => {
+      const rollbackPlan = document.getElementById('inRollback').value;
+      const dataImpact = document.getElementById('inDataImpact').value;
+      const sopUrl = document.getElementById('inSopUrl').value;
+      const testingEvidence = document.getElementById('inTesting').value;
+      const res = await fetch('/api/guided-evidence', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ issueKey: activeIssueKey, reviewerName })
+        body: JSON.stringify({ issueKey: activeIssueKey, rollbackPlan, dataImpact, sopUrl, testingEvidence })
       });
       const d = await res.json();
       const b = document.getElementById('actionBanner');
       b.classList.remove('hidden');
-      b.textContent = `Dual sign-off recorded by ${reviewerName} -> Ledger Block #${d.entry.index} (${d.entry.hash.slice(0, 14)}...)`;
+      b.textContent = `Guided evidence saved to ${activeIssueKey} -> Score ${d.report.score}/100 (${d.report.verdict}).`;
+      refresh();
+    };
+
+    document.getElementById('btn-save-cfg').onclick = async () => {
+      const stateRes = await fetch('/api/state?issueKey=' + encodeURIComponent(activeIssueKey));
+      const cur = await stateRes.json();
+      const existing = (cur.config && cur.config.customControls) || [];
+      const next = [...existing];
+      const rid = document.getElementById('cfgRuleId').value.trim();
+      const rtitle = document.getElementById('cfgRuleTitle').value.trim();
+      const rkw = document.getElementById('cfgRuleKw').value.trim();
+      if (rid && rtitle && rkw) {
+        next.push({
+          id: rid.toUpperCase(),
+          title: rtitle,
+          citation: 'Organization Policy',
+          requiredKeyword: rkw,
+          severity: 'high',
+          remediation: `Document ${rtitle} (${rkw}) on the ticket.`,
+        });
+      }
+      await fetch('/api/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          organizationName: document.getElementById('cfgOrgName').value,
+          defaultConfluenceSpace: document.getElementById('cfgSpaceKey').value,
+          customControls: next,
+        })
+      });
+      document.getElementById('cfgRuleId').value = '';
+      document.getElementById('cfgRuleTitle').value = '';
+      document.getElementById('cfgRuleKw').value = '';
+      refresh();
+    };
+
+    document.getElementById('btn-signoff').onclick = async () => {
+      const reviewerName = document.getElementById('reviewerInput').value;
+      const reviewerRole = document.getElementById('reviewerRoleInput').value;
+      const res = await fetch('/api/signoff', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ issueKey: activeIssueKey, reviewerName, reviewerRole })
+      });
+      const d = await res.json();
+      const b = document.getElementById('actionBanner');
+      b.classList.remove('hidden');
+      b.textContent = `Dual sign-off recorded by ${reviewerName} (${reviewerRole}) -> Ledger Block #${d.entry.index} (${d.entry.hash.slice(0, 14)}...)`;
       refresh();
     };
 
