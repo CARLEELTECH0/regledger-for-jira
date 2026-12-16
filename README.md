@@ -59,12 +59,12 @@ npm run lint:forge
 ```
 
 ### 2. Demo Video Generation (`demo/`)
-- Generate Kokoro TTS narration (default) and record the 1080p Playwright demo:
+- Run the interactive local compliance showcase against the real engine (`npx tsx demo/server.ts`), or regenerate the narrated 1080p demo:
   ```bash
-  /home/carleel/Videos/tier1_pro/.venv/bin/python demo/generate_audio.py --provider kokoro
+  KOKORO_MODELS_DIR=./models python3 demo/generate_audio.py --provider kokoro
   python3 demo/record_video.py
   ```
-- Switch to Khalil's ElevenLabs cloned voice anytime once ElevenLabs billing is active:
+- Or use ElevenLabs (`ELEVENLABS_API_KEY` set in env):
   ```bash
   python3 demo/generate_audio.py --provider elevenlabs --voice khalil
   python3 demo/record_video.py

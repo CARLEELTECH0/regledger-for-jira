@@ -8,7 +8,6 @@
   - Best Agents (Rovo) — `rovo:agent` + 6 `action` modules
   - Best App with Atlassian MCP — `rovo:mcp`
   - Best Teamwork Graph Integration — `requestGraph` + `read:graph:*` scopes
-- **Rendered Demo Video:** `/home/carleel/regledger-for-jira/demo/regledger-codegeist-2026-demo.mp4`
 
 ---
 

@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-ROOT = Path("/home/carleel/regledger-for-jira")
+ROOT = Path(__file__).resolve().parent.parent
 DEMO_DIR = ROOT / "demo"
 AUDIO_DIR = DEMO_DIR / "audio"
 RAW_DIR = DEMO_DIR / "raw"

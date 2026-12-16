@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-MODELS_DIR = Path("/home/carleel/Videos/tier1_pro/models")
+ROOT = Path(__file__).resolve().parent.parent
+MODELS_DIR = Path(os.getenv("KOKORO_MODELS_DIR", str(ROOT / "models")))
 
 SCENES = [
     {
@@ -123,7 +125,9 @@ def generate_kokoro(out_dir: Path, voice: str, speed: float) -> list[dict]:
 
 
 def generate_elevenlabs(out_dir: Path, voice: str) -> list[dict]:
-    sys.path.insert(0, "/home/carleel/scripts")
+    script_dir = os.getenv("ELEVENLABS_SCRIPT_DIR")
+    if script_dir:
+        sys.path.insert(0, script_dir)
     from elevenlabs_vo import generate_speech
 
     manifest = []
@@ -167,7 +171,7 @@ def main():
     parser.add_argument("--speed", type=float, default=1.03)
     args = parser.parse_args()
 
-    out_dir = Path("/home/carleel/regledger-for-jira/demo/audio")
+    out_dir = ROOT / "demo" / "audio"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if args.provider == "kokoro":
