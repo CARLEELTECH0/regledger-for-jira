@@ -51,7 +51,7 @@ flowchart LR
 
 ---
 
-## Local Verification, Demo Video & Deployment
+## Local Verification, Interactive Showcase & Deployment
 
 ### 1. Run Typecheck, Unit Tests, and Forge Lint
 ```bash
@@ -62,17 +62,11 @@ npm test
 npm run lint:forge
 ```
 
-### 2. Demo Video Generation (`demo/`)
-- Run the interactive local compliance showcase against the real engine (`npx tsx demo/server.ts`), or regenerate the narrated 1080p demo:
-  ```bash
-  KOKORO_MODELS_DIR=./models python3 demo/generate_audio.py --provider kokoro
-  python3 demo/record_video.py
-  ```
-- Or use ElevenLabs (`ELEVENLABS_API_KEY` set in env):
-  ```bash
-  python3 demo/generate_audio.py --provider elevenlabs --voice khalil
-  python3 demo/record_video.py
-  ```
+### 2. Interactive Local Showcase (`demo/`)
+Run the interactive local compliance showcase against the real TypeScript engine:
+```bash
+npx tsx demo/server.ts
+```
 
 ### 3. Install Live App or Deploy Your Own Copy
 - **1-Click Production Install (Jira Cloud):** [Install RegLedger for Jira](https://developer.atlassian.com/console/install/4eddeac5-3baa-4cd7-b60e-f181f4e75ed8?signature=AYABeLgbCBNw%2BImPY61EXXuqYzcAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBZPhod9X8w0iTATCQZP1e4QAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDBqBZL8CJXYQnxykCAIBEIA79PAdkzDSpciq0ffhAF24cAH1GP2FnDGi4WYWmSFZep7PYolFb%2Bca2yb4eE%2BT1D9GF3jc8aNph6GaLSEAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH8qB5k9tVax1G0XEaDPQZhAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMemlltNZs6yMEYT5iAgEQgDv26aqk5ZdKZ%2FKLTzDwDRCiZ%2BcpSGnhMzJ6rLZLkIQVGoOxdFGtkZzd8rJuDH2v4CgQgxmkhXSwIl9dzQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEARmw6HjOewEr0T2WWL30t8YAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyJPZtZS%2FvqjUsImiECARCAO4H5AnYeNMiSH2zXF6y6PPGWUAWquv17DKnwdmsVmVXGPIH5ahxhghjG6qidfFiKmP%2Bu38m4ufzm2nsAAgAAAAAMAAAQAAAAAAAAAAAAAAAAAL7Wn1cQIi5SxhUv78EkbIz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADL8fBeyfbe28%2Bex%2Br2WYHYWsDIn4LJTQOKrFFrSuLwQQHRvcbUJPXZZpTQpqgfNeB5h6mYbYx7bu8QQxXHSd0%2Bit5I%3D&product=jira) (`ari:cloud:ecosystem::app/4eddeac5-3baa-4cd7-b60e-f181f4e75ed8`, *Runs on Atlassian* eligible)
