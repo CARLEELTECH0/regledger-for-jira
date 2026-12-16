@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RegLedger for Jira — Codegeist 2026</title>
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --surface: #ffffff;
+      --border: #dfe1e6;
+      --text: #172b4d;
+      --muted: #5e6c84;
+      --blue: #0052cc;
+      --blue-soft: #deebff;
+      --green: #006644;
+      --green-bg: #e3fcef;
+      --red: #bf2600;
+      --red-bg: #ffebe6;
+      --amber: #ff8b00;
+      --amber-bg: #fffae6;
+      --purple: #403294;
+      --purple-bg: #eae6ff;
+      --dark: #091e42;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Top Atlassian Nav */
+    .topnav {
+      height: 54px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 16px; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 6px;
+      background: linear-gradient(135deg, #0052cc, #2684ff);
+      color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 15px;
+    }
+    .nav-tabs { display: flex; gap: 8px; }
+    .story-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+    .stat-card {
+      background: #ffffff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px 20px; border-top: 4px solid var(--blue);
+      box-shadow: 0 2px 6px rgba(9, 30, 66, 0.06);
+    }
+    .stat-card.red { border-top-color: var(--red); }
+    .stat-card.amber { border-top-color: var(--amber); }
+    .stat-card.purple { border-top-color: var(--purple); }
+    .stat-num { font-size: 30px; font-weight: 800; color: var(--dark); margin: 6px 0; }
+    .stat-sub { font-size: 13px; color: var(--text); font-weight: 600; line-height: 1.4; }
+    .stat-src { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+    .flow-row { display: grid; grid-template-columns: 1fr 44px 1fr; gap: 12px; align-items: stretch; }
+    .flow-arrow { display: grid; place-items: center; font-size: 26px; font-weight: 800; color: var(--blue); }
+    .nav-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .nav-tab.active { background: var(--blue-soft); color: var(--blue); border-color: #b3d4ff; }
+    .badge-pill {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: var(--purple-bg); color: var(--purple);
+    }
+
+    /* Main Layout */
+    .shell {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+    .sidebar {
+      background: #fafbfc;
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sidebar-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      color: var(--muted); letter-spacing: 0.06em; padding: 8px 10px 4px;
+    }
+    .side-item {
+      padding: 10px 12px; border-radius: 6px; font-size: 13.5px; font-weight: 600;
+      color: var(--text); cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+      border: 1px solid transparent;
+    }
+    .side-item.active { background: var(--blue-soft); color: var(--blue); border-color: #b3d4ff; }
+    .main {
+      padding: 22px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Issue + RegLedger Split */
+    .split { display: grid; grid-template-columns: 1fr 1.18fr; gap: 20px; align-items: start; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px;
+      box-shadow: 0 1px 3px rgba(9, 30, 66, 0.06);
+    }
+    .lozenge {
+      display: inline-flex; align-items: center; padding: 3px 9px;
+      border-radius: 4px; font-size: 12px; font-weight: 700; text-transform: uppercase;
+    }
+    .lozenge.PASS { background: var(--green-bg); color: var(--green); }
+    .lozenge.BLOCKED { background: var(--red-bg); color: var(--red); }
+    .lozenge.NEEDS_REVIEW { background: var(--amber-bg); color: #974f0c; }
+    .lozenge.INFO { background: var(--blue-soft); color: var(--blue); }
+    .lozenge.PURPLE { background: var(--purple-bg); color: var(--purple); }
+
+    h1 { margin: 6px 0 10px; font-size: 20px; line-height: 1.3; }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    h3 { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+    .meta-grid { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; font-size: 13px; margin: 12px 0; }
+    .meta-k { color: var(--muted); font-weight: 600; }
+    .desc-box {
+      background: #f8f9fb; border: 1px solid var(--border); border-radius: 6px;
+      padding: 12px; font-size: 13.5px; line-height: 1.5; margin-top: 8px;
+    }
+    .banner {
+      padding: 10px 14px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      border-left: 4px solid; margin-bottom: 12px;
+    }
+    .banner.error { background: var(--red-bg); border-color: var(--red); color: #7a1c00; }
+    .banner.success { background: var(--green-bg); border-color: var(--green); color: #004d33; }
+    .banner.info { background: var(--blue-soft); border-color: var(--blue); color: #0747a6; }
+
+    .progress-wrap { height: 10px; background: #ebecf0; border-radius: 999px; overflow: hidden; margin: 10px 0 14px; }
+    .progress-bar { height: 100%; transition: width 0.45s ease; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    th { text-align: left; color: var(--muted); font-weight: 700; padding: 8px 8px; border-bottom: 2px solid var(--border); }
+    td { padding: 9px 8px; border-bottom: 1px solid #ebecf0; vertical-align: top; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .btn {
+      padding: 8px 13px; border-radius: 6px; border: 1px solid var(--border);
+      background: #f4f5f7; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+    .btn.success { background: var(--green); border-color: var(--green); color: #fff; }
+
+    .input-row { display: flex; gap: 8px; margin-top: 10px; }
+    input, select {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 13px; background: #fff; color: var(--text);
+    }
+    input { flex: 1; }
+
+    pre.code-box {
+      background: #0d1526; color: #e2e8f0; border-radius: 8px; padding: 14px;
+      font-size: 12.2px; line-height: 1.48; overflow: auto; max-height: 360px;
+      font-family: "JetBrains Mono", Menlo, Consolas, monospace; margin: 0;
+    }
+
+    /* Scene Caption Bar */
+    .caption-bar {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(9, 30, 66, 0.92); color: #ffffff;
+      padding: 10px 22px; border-radius: 999px; font-size: 14px; font-weight: 600;
+      box-shadow: 0 8px 24px rgba(9, 30, 66, 0.28); z-index: 50;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .caption-dot { width: 9px; height: 9px; border-radius: 50%; background: #36b37e; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topnav">
+    <div class="brand">
+      <div class="brand-mark">R</div>
+      <span>RegLedger for Jira</span>
+      <span class="badge-pill">Atlassian Forge · nodejs22.x · Rovo + MCP</span>
+    </div>
+    <div class="nav-tabs">
+      <button id="tab-story" class="nav-tab active">1. The Crisis (Data)</button>
+      <button id="tab-jira" class="nav-tab">2. Jira Issue Panel</button>
+      <button id="tab-confluence" class="nav-tab">3. Confluence Certificate</button>
+      <button id="tab-rovo" class="nav-tab">4. Rovo Agent &amp; MCP</button>
+      <button id="tab-ledger" class="nav-tab">5. Project Audit Ledger</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Regulated Projects</div>
+      <div id="pick-fin42" class="side-item active">
+        <span>FIN-42 · Payout Webhook</span>
+        <span id="side-badge-fin42" class="lozenge BLOCKED">BLOCKED</span>
+      </div>
+      <div id="pick-med12" class="side-item">
+        <span>MED-12 · EHR Lab Sync</span>
+        <span id="side-badge-med12" class="lozenge PASS">PASS</span>
+      </div>
+
+      <div class="sidebar-label" style="margin-top: 14px;">Active Framework</div>
+      <select id="frameworkSelect">
+        <option value="fintech_pci_ndpa">Fintech (PCI-DSS 4.0 &amp; NDPA)</option>
+        <option value="healthcare_hipaa">Healthcare (HIPAA §164.312)</option>
+        <option value="soc2_cc81">Enterprise SaaS (SOC 2 CC8.1)</option>
+      </select>
+
+      <div class="sidebar-label" style="margin-top: 14px;">Forge Modules Active</div>
+      <div style="font-size: 12px; color: var(--muted); padding: 4px 8px; line-height: 1.65;">
+        • jira:issuePanel<br/>
+        • jira:projectPage<br/>
+        • trigger (avi:jira:updated:issue)<br/>
+        • rovo:agent (6 actions)<br/>
+        • rovo:mcp (6 tools)<br/>
+        • @forge/kvs SHA-256 chain
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- VIEW 0: REAL U.S. DATASET & PROBLEM STORY -->
+      <section id="view-story">
+        <div class="card" style="margin-bottom:16px; background: linear-gradient(135deg, #091e42 0%, #0747a6 100%); color:#fff; border:none;">
+          <span class="lozenge" style="background: rgba(255,255,255,0.16); color:#fff;">Codegeist 2026 · Apps for Specialized Industries</span>
+          <h1 style="color:#fff; font-size:26px; margin:10px 0 6px;">Why Regulated U.S. Teams Are Failing Audits Inside Jira</h1>
+          <p style="margin:0; font-size:14.5px; color:#deebff; max-width:960px; line-height:1.5;">
+            U.S. Fintech and Healthcare teams ship production changes in Jira every day, while change-control proof lives scattered across Confluence SOPs, PR comments, and spreadsheets—turning unvetted tickets into multi-million-dollar audit &amp; breach liabilities.
+          </p>
+        </div>
+
+        <div class="story-grid">
+          <div class="stat-card red">
+            <span class="lozenge BLOCKED">U.S. Breach Cost</span>
+            <div class="stat-num">$11.5M</div>
+            <div class="stat-sub">Average U.S. data breach cost (+11% YoY; &gt;2× the $4.99M global average)</div>
+            <div class="stat-src">IBM / Ponemon Cost of a Data Breach Report (July 2026)</div>
+          </div>
+          <div class="stat-card amber">
+            <span class="lozenge NEEDS_REVIEW">#1 &amp; #2 Costliest Sectors</span>
+            <div class="stat-num">$6.64M / $6.29M</div>
+            <div class="stat-sub">Healthcare ($6.64M) &amp; Financial Services ($6.29M) lead all global industries</div>
+            <div class="stat-src">IBM Cost of a Data Breach Report (July 2026)</div>
+          </div>
+          <div class="stat-card purple">
+            <span class="lozenge PURPLE">U.S. Healthcare PHI</span>
+            <div class="stat-num">~141M / ~91M</div>
+            <div class="stat-sub">Individuals exposed across 811+ large breaches (2025) &amp; 637–660 YTD (2026)</div>
+            <div class="stat-src">U.S. HHS OCR HIPAA Breach Portal (2025–2026)</div>
+          </div>
+          <div class="stat-card">
+            <span class="lozenge INFO">U.S. Fintech Gate</span>
+            <div class="stat-num">PCI-DSS 4.0</div>
+            <div class="stat-sub">Req 6.5 mandatory since Mar 31, 2025: SoD, impact assessment &amp; rollback proof</div>
+            <div class="stat-src">PCI Security Standards Council / QSA Audit Findings</div>
+          </div>
+        </div>
+
+        <div class="flow-row">
+          <div class="card">
+            <h2>The Problem: Jira + Confluence Context Silos</h2>
+            <ul style="margin:0; padding-left:18px; font-size:13.5px; line-height:1.75; color:var(--text);">
+              <li>Engineers write <em>"no rollback plan yet"</em> or <em>"testing is TBD"</em>—naive keyword checks falsely pass them.</li>
+              <li>Same developer reports &amp; ships production hotfixes without independent peer/CISO sign-off (SoD violation).</li>
+              <li>Confluence SOPs and unresolved Jira blockers aren't verified before release, and audit logs aren't tamper-evident.</li>
+            </ul>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="card" style="border-color:#b3d4ff; background:#f7faff;">
+            <h2>The Solution: RegLedger for Jira (Atlassian Forge)</h2>
+            <ul style="margin:0; padding-left:18px; font-size:13.5px; line-height:1.75; color:var(--text);">
+              <li><strong>Negation-Aware Engine:</strong> Catches deferrals, unresolved blocker links &amp; SoD violations in real time.</li>
+              <li><strong>Event-Driven Auto-Audit:</strong> Forge trigger (<code>avi:jira:updated:issue</code>) gates tickets automatically.</li>
+              <li><strong>Cross-Product + AI:</strong> 1-click Confluence Audit Certificates, Teamwork Graph, <code>rovo:agent</code> &amp; <code>rovo:mcp</code>.</li>
+              <li><strong>Cryptographic Proof:</strong> SHA-256 hash-chained audit ledger in <code>@forge/kvs</code> detects any historical tamper.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 1: JIRA ISSUE + REGLEDGER PANEL -->
+      <section id="view-jira" class="split hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span id="issueKeyLabel" class="lozenge INFO">FIN-42</span>
+            <span id="issueStatus" class="lozenge NEEDS_REVIEW">In Review</span>
+          </div>
+          <h1 id="issueSummary">Loading...</h1>
+          <div class="meta-grid">
+            <div class="meta-k">Assignee</div><div id="issueAssignee">-</div>
+            <div class="meta-k">Reporter</div><div id="issueReporter">-</div>
+            <div class="meta-k">Labels</div><div id="issueLabels">-</div>
+            <div class="meta-k">Blockers</div><div id="issueBlockers">-</div>
+            <div class="meta-k">Confluence SOPs</div><div id="issueSops">-</div>
+          </div>
+          <h3>Ticket Description</h3>
+          <div id="issueDesc" class="desc-box">-</div>
+
+          <div class="btn-row">
+            <button id="btn-remediate" class="btn primary">Simulate Developer Fix + Auto-Trigger</button>
+            <button id="btn-reset" class="btn">Reset Demo</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 style="margin:0;">RegLedger Compliance Panel</h2>
+            <span id="verdictBadge" class="lozenge BLOCKED">BLOCKED (20/100)</span>
+          </div>
+          <div id="frameworkName" style="font-size:12.5px; color:var(--muted); margin-top:4px;"></div>
+          <div class="progress-wrap">
+            <div id="scoreBar" class="progress-bar" style="width: 20%; background: var(--red);"></div>
+          </div>
+
+          <div id="blockerBanner" class="banner error hidden"></div>
+          <div id="actionBanner" class="banner success hidden"></div>
+
+          <table>
+            <thead>
+              <tr><th>Control</th><th>Requirement</th><th>Status</th><th>Evidence / Remediation</th></tr>
+            </thead>
+            <tbody id="controlsBody"></tbody>
+          </table>
+
+          <div class="btn-row">
+            <button id="btn-comment" class="btn">Post Audit Comment &amp; Label</button>
+            <button id="btn-publish-cert" class="btn success">Publish Confluence Certificate</button>
+          </div>
+
+          <div class="input-row">
+            <input id="reviewerInput" value="Dr. Amaka (CISO)" placeholder="Independent reviewer name" />
+            <button id="btn-signoff" class="btn primary">Record Dual Sign-Off</button>
+          </div>
+
+          <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border); font-size:12px; color:var(--muted);">
+            <strong>Teamwork Graph Context:</strong> <span id="graphLine">-</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: CONFLUENCE AUDIT CERTIFICATE -->
+      <section id="view-confluence" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <div>
+            <span class="lozenge INFO">Confluence Cloud · Storage Format</span>
+            <h2 id="certTitle" style="margin-top:8px;">No Certificate Published Yet</h2>
+          </div>
+          <span id="certHashBadge" class="lozenge PURPLE">SHA-256 Verified</span>
+        </div>
+        <div id="certRender" class="desc-box" style="background:#fff; max-height:460px; overflow:auto;">
+          Click <strong>Publish Confluence Certificate</strong> on a Jira ticket to generate and link the page.
+        </div>
+      </section>
+
+      <!-- VIEW 3: ROVO AGENT & ATLASSIAN MCP -->
+      <section id="view-rovo" class="split hidden">
+        <div class="card">
+          <h2>Rovo Agent — RegLedger Compliance Auditor</h2>
+          <p style="font-size:13px; color:var(--muted); margin-top:0;">
+            Uses <code>rovo:agent</code> + 6 Forge <code>action</code> modules to audit tickets, check Confluence SOPs, and generate evidence packets.
+          </p>
+          <div class="btn-row" style="margin-bottom:12px;">
+            <button id="btn-rovo-audit" class="btn primary">Invoke: audit-issue-compliance</button>
+            <button id="btn-rovo-packet" class="btn">Invoke: generate-evidence-packet</button>
+            <button id="btn-rovo-twg" class="btn">Invoke: inspect-teamwork-context</button>
+          </div>
+          <div id="rovoChatBubble" class="desc-box" style="background:#f0f6ff; border-color:#b3d4ff; min-height:260px;">
+            Click an action above to invoke the live RegLedger engine via Rovo / MCP.
+          </div>
+        </div>
+        <div class="card">
+          <h2>Atlassian MCP Server (<code>rovo:mcp</code>) Response</h2>
+          <p style="font-size:13px; color:var(--muted); margin-top:0;">
+            Exposes identical compliance tools to Claude Desktop, Cursor, and external AI workflows.
+          </p>
+          <pre id="mcpJson" class="code-box">{ "status": "Ready — select an MCP tool on the left" }</pre>
+        </div>
+      </section>
+
+      <!-- VIEW 4: PROJECT AUDIT LEDGER & TAMPER TEST -->
+      <section id="view-ledger" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <div>
+            <h2 style="margin:0;">RegLedger Tamper-Evident SHA-256 Audit Ledger</h2>
+            <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">
+              Stored in Atlassian Forge Key-Value Store (<code>@forge/kvs</code>). Every block hashes the previous block digest.
+            </div>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center;">
+            <span id="chainStatusBadge" class="lozenge PASS">SHA-256 CHAIN VERIFIED</span>
+            <button id="btn-tamper" class="btn danger">Simulate Historical Tamper Attack</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Block</th><th>Issue</th><th>Event</th><th>Verdict</th><th>Actor</th><th>Prev Hash</th><th>SHA-256 Digest</th></tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+  <div class="caption-bar">
+    <span class="caption-dot"></span>
+    <span id="captionText">RegLedger for Jira — Regulatory Change-Control &amp; Evidence Engine</span>
+  </div>
+
+  <script>
+    let activeIssueKey = 'FIN-42';
+
+    function showTab(name) {
+      for (const t of ['story', 'jira', 'confluence', 'rovo', 'ledger']) {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== name);
+        document.getElementById('tab-' + t).classList.toggle('active', t === name);
+      }
+    }
+
+    async function refresh() {
+      const res = await fetch('/api/state?issueKey=' + encodeURIComponent(activeIssueKey));
+      const data = await res.json();
+
+      document.getElementById('pick-fin42').classList.toggle('active', activeIssueKey === 'FIN-42');
+      document.getElementById('pick-med12').classList.toggle('active', activeIssueKey === 'MED-12');
+      for (const pr of data.projectReports) {
+        const badge = document.getElementById('side-badge-' + pr.issueKey.toLowerCase().replace('-', ''));
+        if (badge) {
+          badge.className = 'lozenge ' + pr.verdict;
+          badge.textContent = pr.verdict;
+        }
+      }
+
+      document.getElementById('frameworkSelect').value = data.frameworkId;
+      document.getElementById('issueKeyLabel').textContent = data.issue.issueKey;
+      document.getElementById('issueStatus').textContent = data.issue.status;
+      document.getElementById('issueSummary').textContent = data.issue.summary;
+      document.getElementById('issueAssignee').textContent = data.issue.assigneeName || '-';
+      document.getElementById('issueReporter').textContent = data.issue.reporterName || '-';
+      document.getElementById('issueLabels').textContent = data.issue.labels.join(', ') || 'none';
+      document.getElementById('issueBlockers').textContent = (data.issue.unresolvedBlockers || []).join(', ') || 'None';
+      document.getElementById('issueSops').textContent =
+        data.issue.linkedConfluencePages.map((p) => p.title).join(', ') || 'None linked';
+      document.getElementById('issueDesc').textContent = String(data.issue.description || '');
+
+      const r = data.report;
+      const vBadge = document.getElementById('verdictBadge');
+      vBadge.className = 'lozenge ' + r.verdict;
+      vBadge.textContent = `${r.verdict} (${r.score}/100)`;
+      document.getElementById('frameworkName').textContent = r.frameworkName;
+
+      const bar = document.getElementById('scoreBar');
+      bar.style.width = r.score + '%';
+      bar.style.background = r.verdict === 'PASS' ? 'var(--green)' : r.verdict === 'NEEDS_REVIEW' ? 'var(--amber)' : 'var(--red)';
+
+      const blockerBanner = document.getElementById('blockerBanner');
+      if (r.unresolvedBlockers.length) {
+        blockerBanner.classList.remove('hidden');
+        blockerBanner.textContent = `BLOCKER GATE: Unresolved Jira blocker(s) ${r.unresolvedBlockers.join(', ')} detected.`;
+      } else {
+        blockerBanner.classList.add('hidden');
+      }
+
+      document.getElementById('controlsBody').innerHTML = r.controls
+        .map(
+          (c) => `<tr>
+            <td><strong>${c.id}</strong></td>
+            <td>${c.title}</td>
+            <td><span class="lozenge ${c.passed ? 'PASS' : 'BLOCKED'}">${c.passed ? 'PASS' : 'FAIL'}</span></td>
+            <td>${c.passed ? c.evidence : c.remediation}</td>
+          </tr>`
+        )
+        .join('');
+
+      document.getElementById('graphLine').textContent =
+        `${data.graph.source} (${data.graph.nodesCount} nodes, ${data.graph.edgesCount} edges): ` +
+        data.graph.connectedEntities.join(' · ');
+
+      if (data.publishedCert) {
+        document.getElementById('certTitle').textContent = data.publishedCert.title;
+        document.getElementById('certHashBadge').textContent = 'Hash: ' + data.publishedCert.ledgerHash.slice(0, 14) + '...';
+        document.getElementById('certRender').innerHTML = data.publishedCert.htmlPreview;
+      }
+
+      const chainBadge = document.getElementById('chainStatusBadge');
+      chainBadge.className = 'lozenge ' + (data.verification.valid ? 'PASS' : 'BLOCKED');
+      chainBadge.textContent = data.verification.valid
+        ? `SHA-256 CHAIN VERIFIED (${data.verification.count} BLOCKS)`
+        : `TAMPER DETECTED AT BLOCK #${data.verification.brokenAtIndex}`;
+
+      document.getElementById('ledgerBody').innerHTML = data.ledger
+        .slice()
+        .reverse()
+        .map(
+          (e) => `<tr>
+            <td><strong>#${e.index}</strong></td>
+            <td>${e.issueKey}</td>
+            <td>${e.eventType}</td>
+            <td><span class="lozenge ${e.verdict}">${e.verdict} (${e.score})</span></td>
+            <td>${e.actor}</td>
+            <td><code>${e.prevHash.slice(0, 12)}...</code></td>
+            <td><code>${e.hash.slice(0, 18)}...</code></td>
+          </tr>`
+        )
+        .join('');
+    }
+
+    document.getElementById('tab-story').onclick = () => showTab('story');
+    document.getElementById('tab-jira').onclick = () => showTab('jira');
+    document.getElementById('tab-confluence').onclick = () => showTab('confluence');
+    document.getElementById('tab-rovo').onclick = () => showTab('rovo');
+    document.getElementById('tab-ledger').onclick = () => showTab('ledger');
+
+    document.getElementById('pick-fin42').onclick = () => { activeIssueKey = 'FIN-42'; refresh(); };
+    document.getElementById('pick-med12').onclick = () => { activeIssueKey = 'MED-12'; refresh(); };
+
+    document.getElementById('frameworkSelect').onchange = async (e) => {
+      await fetch('/api/framework', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frameworkId: e.target.value })
+      });
+      refresh();
+    };
+
+    document.getElementById('btn-remediate').onclick = async () => {
+      await fetch('/api/remediate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ issueKey: activeIssueKey })
+      });
+      const b = document.getElementById('actionBanner');
+      b.classList.remove('hidden');
+      b.textContent = 'Auto-Trigger (avi:jira:updated:issue) re-evaluated ticket and updated regledger-passed label.';
+      refresh();
+    };
+
+    document.getElementById('btn-signoff').onclick = async () => {
+      const reviewerName = document.getElementById('reviewerInput').value;
+      const res = await fetch('/api/signoff', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ issueKey: activeIssueKey, reviewerName })
+      });
+      const d = await res.json();
+      const b = document.getElementById('actionBanner');
+      b.classList.remove('hidden');
+      b.textContent = `Dual sign-off recorded by ${reviewerName} -> Ledger Block #${d.entry.index} (${d.entry.hash.slice(0, 14)}...)`;
+      refresh();
+    };
+
+    document.getElementById('btn-comment').onclick = async () => {
+      const res = await fetch('/api/post-comment', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ issueKey: activeIssueKey })
+      });
+      const d = await res.json();
+      const b = document.getElementById('actionBanner');
+      b.classList.remove('hidden');
+      b.textContent = `ADF audit comment posted to ${activeIssueKey} and label "${d.label}" applied.`;
+      refresh();
+    };
+
+    document.getElementById('btn-publish-cert').onclick = async () => {
+      await fetch('/api/publish-cert', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ issueKey: activeIssueKey })
+      });
+      await refresh();
+      showTab('confluence');
+    };
+
+    async function callRovo(tool) {
+      const res = await fetch('/api/rovo-mcp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool, issueKey: activeIssueKey })
+      });
+      const d = await res.json();
+      document.getElementById('mcpJson').textContent = JSON.stringify(d, null, 2);
+      document.getElementById('rovoChatBubble').innerHTML =
+        `<strong>RegLedger Compliance Auditor (${tool}):</strong><br/><br/>` +
+        (d.output.markdownPacket
+          ? `<pre style="white-space:pre-wrap; font-family:inherit; margin:0;">${d.output.markdownPacket}</pre>`
+          : `Evaluated <strong>${activeIssueKey}</strong> -> Verdict: <strong>${d.output.verdict || 'Mapped'}</strong>` +
+            (d.output.ledgerHash ? `<br/>SHA-256 Digest: <code>${d.output.ledgerHash}</code>` : ''));
+      refresh();
+    }
+
+    document.getElementById('btn-rovo-audit').onclick = () => callRovo('audit-issue-compliance');
+    document.getElementById('btn-rovo-packet').onclick = () => callRovo('generate-evidence-packet');
+    document.getElementById('btn-rovo-twg').onclick = () => callRovo('inspect-teamwork-context');
+
+    document.getElementById('btn-tamper').onclick = async () => {
+      await fetch('/api/tamper', { method: 'POST' });
+      refresh();
+    };
+
+    document.getElementById('btn-reset').onclick = async () => {
+      await fetch('/api/reset', { method: 'POST' });
+      document.getElementById('actionBanner').classList.add('hidden');
+      refresh();
+    };
+
+    window.setCaption = (text) => {
+      document.getElementById('captionText').textContent = text;
+    };
+
+    refresh();
+  </script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import {
   evaluateIssueCompliance,
   extractPlainTextFromAdf,
   formatAuditCommentAdf,
+  formatConfluenceCertificateStorageXml,
   formatEvidencePacketMarkdown,
   IssueContext,
 } from './auditor';
@@ -47,7 +48,7 @@ test('evaluateIssueCompliance passes Fintech PCI-DSS/NDPA when all 5 controls ar
     reporterAccountId: 'user-pm-2',
     reporterName: 'Product Lead',
     labels: ['security-verified'],
-    comments: ['Unit tests and integration tests green on PR #88.'],
+    comments: ['Unit tests pass and integration tests pass on PR #88.'],
     linkedConfluencePages: [
       { title: 'PCI-DSS 4.0 Tokenization SOP', url: 'https://example.atlassian.net/wiki/sop' },
     ],
@@ -59,26 +60,87 @@ test('evaluateIssueCompliance passes Fintech PCI-DSS/NDPA when all 5 controls ar
   assert.equal(report.criticalFailures.length, 0);
 });
 
-test('evaluateIssueCompliance blocks Fintech ticket on SoD violation and missing rollback/SOP', () => {
+test('negation-aware engine rejects deferral phrases like "no rollback plan yet" and "testing is TBD"', () => {
   const issue: IssueContext = {
-    issueKey: 'FIN-99',
+    issueKey: 'FIN-77',
     projectKey: 'FIN',
-    summary: 'Hotfix checkout API',
-    description: 'Quick patch to payment webhook.',
-    status: 'In Progress',
-    assigneeAccountId: 'same-user',
-    assigneeName: 'Solo Dev',
-    reporterAccountId: 'same-user',
-    reporterName: 'Solo Dev',
+    summary: 'Update settlement payout webhook',
+    description:
+      'We have no rollback plan yet. Testing is TBD and we skipped QA for now. Cardholder PII assessment pending.',
+    status: 'In Review',
+    assigneeAccountId: 'user-dev-1',
+    reporterAccountId: 'user-pm-2',
     labels: [],
     comments: [],
-    linkedConfluencePages: [],
+    linkedConfluencePages: [
+      { title: 'Settlement SOP', url: 'https://example.atlassian.net/wiki/sop' },
+    ],
   };
 
   const report = evaluateIssueCompliance(issue, 'fintech_pci_ndpa');
+  const fin03 = report.controls.find((c) => c.id === 'FIN-03');
+  const fin04 = report.controls.find((c) => c.id === 'FIN-04');
+  const fin05 = report.controls.find((c) => c.id === 'FIN-05');
+
+  assert.equal(fin03?.passed, false);
+  assert.match(fin03?.evidence || '', /Negation\/deferral caught/);
+  assert.equal(fin04?.passed, false);
+  assert.equal(fin05?.passed, false);
   assert.equal(report.verdict, 'BLOCKED');
-  assert.ok(report.criticalFailures.some((f) => f.startsWith('FIN-01')));
-  assert.ok(report.criticalFailures.some((f) => f.startsWith('FIN-03')));
+});
+
+test('unresolved Jira blockers force BLOCKED verdict even when controls pass', () => {
+  const issue: IssueContext = {
+    issueKey: 'FIN-88',
+    projectKey: 'FIN',
+    summary: 'Enable instant payout rails',
+    description:
+      'No raw PAN touched; tokenization preserves NDPA compliance. Rollback via feature flag kill-switch. QA passed.',
+    status: 'Ready for Release',
+    assigneeAccountId: 'user-dev-1',
+    reporterAccountId: 'user-pm-2',
+    labels: [],
+    comments: [],
+    unresolvedBlockers: ['SEC-101'],
+    linkedConfluencePages: [
+      { title: 'Payout SOP', url: 'https://example.atlassian.net/wiki/sop' },
+    ],
+  };
+
+  const report = evaluateIssueCompliance(issue, 'fintech_pci_ndpa');
+  assert.equal(report.score, 100);
+  assert.equal(report.verdict, 'BLOCKED');
+  assert.deepEqual(report.unresolvedBlockers, ['SEC-101']);
+  assert.ok(report.criticalFailures.some((f) => f.includes('SEC-101')));
+});
+
+test('independent peer-review comment from non-assignee satisfies QA/review control', () => {
+  const issue: IssueContext = {
+    issueKey: 'FIN-90',
+    projectKey: 'FIN',
+    summary: 'Encrypt webhook payload',
+    description: 'Tokenized PII for NDPA. Rollback via feature flag.',
+    status: 'In Review',
+    assigneeAccountId: 'user-dev-1',
+    reporterAccountId: 'user-pm-2',
+    labels: [],
+    comments: [],
+    commentAuthors: [
+      {
+        accountId: 'user-sec-9',
+        displayName: 'Tunde AppSec',
+        body: 'LGTM, peer reviewed and tests pass.',
+      },
+    ],
+    linkedConfluencePages: [
+      { title: 'Webhook SOP', url: 'https://example.atlassian.net/wiki/sop' },
+    ],
+  };
+
+  const report = evaluateIssueCompliance(issue, 'fintech_pci_ndpa');
+  const fin05 = report.controls.find((c) => c.id === 'FIN-05');
+  assert.equal(fin05?.passed, true);
+  assert.match(fin05?.evidence || '', /Tunde AppSec/);
 });
 
 test('evaluateIssueCompliance supports Healthcare HIPAA dual sign-off override', () => {
@@ -87,7 +149,7 @@ test('evaluateIssueCompliance supports Healthcare HIPAA dual sign-off override',
     projectKey: 'MED',
     summary: 'Sync patient lab PDF to EHR',
     description:
-      'Minimum necessary ePHI fields only; AES-256 encryption and audit trail enabled. Downtime rollback documented.',
+      'Minimum necessary ePHI fields only; AES-256 encryption and audit trail enabled. Downtime contingency and rollback documented.',
     status: 'Ready for Release',
     assigneeAccountId: 'same-user',
     reporterAccountId: 'same-user',
@@ -134,7 +196,6 @@ test('SHA-256 hash-chained ledger detects tampering on any historical block', ()
   assert.equal(ok.valid, true);
   assert.equal(ok.count, 2);
 
-  // Tamper with block 0's score without recomputing chain
   const tampered = second.chain.map((e, idx) =>
     idx === 0 ? { ...e, score: 50 } : e
   );
@@ -143,7 +204,7 @@ test('SHA-256 hash-chained ledger detects tampering on any historical block', ()
   assert.equal(broken.brokenAtIndex, 0);
 });
 
-test('formatAuditCommentAdf and formatEvidencePacketMarkdown include ledger proof', () => {
+test('formatters output valid ADF, Markdown packet, and Confluence Storage XHTML', () => {
   const report = evaluateIssueCompliance(
     {
       issueKey: 'FIN-42',
@@ -175,4 +236,14 @@ test('formatAuditCommentAdf and formatEvidencePacketMarkdown include ledger proo
   const md = formatEvidencePacketMarkdown(report, entry);
   assert.match(md, /SHA-256 Hash/);
   assert.match(md, new RegExp(entry.hash));
+
+  const xml = formatConfluenceCertificateStorageXml(report, entry, {
+    source: 'teamwork_graph',
+    nodesCount: 4,
+    edgesCount: 3,
+    connectedEntities: ['Jira Issue: FIN-42', 'Confluence SOP: SOP'],
+  });
+  assert.match(xml, /RegLedger Regulatory Audit Certificate/);
+  assert.match(xml, /Teamwork Graph Context/);
+  assert.match(xml, new RegExp(entry.hash));
 });

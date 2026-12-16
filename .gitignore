@@ -4,3 +4,7 @@ dist/
 .forge*
 *.log
 .DS_Store
+demo/audio/
+demo/raw/
+demo/frames/
+demo/*.mp4

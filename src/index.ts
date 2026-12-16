@@ -3,8 +3,11 @@ import { formatEvidencePacketMarkdown } from './engine/auditor';
 import { FRAMEWORKS, isFrameworkId } from './engine/frameworks';
 import {
   fetchIssueContext,
+  fetchTeamworkGraphContext,
   getProjectComplianceSnapshot,
+  handleIssueUpdatedEvent,
   postAuditCommentAndLabel,
+  publishConfluenceAuditCertificate,
   runAndRecordIssueAudit,
   saveComplianceSignOff,
   searchConfluenceSops,
@@ -25,6 +28,14 @@ resolver.define('getIssueAudit', async (req) => {
   return runAndRecordIssueAudit(issueKey, override, 'Jira-Panel');
 });
 
+resolver.define('getTeamworkContext', async (req) => {
+  const { issueKey } = (req.payload || {}) as { issueKey?: string };
+  if (!issueKey) {
+    throw new Error('issueKey is required');
+  }
+  return fetchTeamworkGraphContext(issueKey);
+});
+
 resolver.define('postAuditComment', async (req) => {
   const { issueKey } = (req.payload || {}) as { issueKey?: string };
   if (!issueKey) {
@@ -37,6 +48,17 @@ resolver.define('postAuditComment', async (req) => {
     audit.ledgerEntry
   );
   return { ...audit, ...posted };
+});
+
+resolver.define('publishConfluenceCertificate', async (req) => {
+  const { issueKey, spaceKey } = (req.payload || {}) as {
+    issueKey?: string;
+    spaceKey?: string;
+  };
+  if (!issueKey) {
+    throw new Error('issueKey is required');
+  }
+  return publishConfluenceAuditCertificate(issueKey, spaceKey);
 });
 
 resolver.define('recordSignOff', async (req) => {
@@ -83,6 +105,21 @@ resolver.define('setProjectFramework', async (req) => {
 export const handler = resolver.getDefinitions();
 
 /**
+ * Event-Driven Auto-Audit Trigger (avi:jira:updated:issue)
+ */
+export async function issueUpdatedTrigger(event: {
+  issue?: { key?: string };
+}) {
+  const issueKey = event?.issue?.key;
+  if (!issueKey) return;
+  try {
+    await handleIssueUpdatedEvent(issueKey);
+  } catch (err) {
+    console.error(`[RegLedger Auto-Trigger] Failed for ${issueKey}:`, err);
+  }
+}
+
+/**
  * Rovo Agent & Atlassian MCP Action Handlers
  */
 export async function auditIssueCompliance(payload: {
@@ -106,6 +143,7 @@ export async function auditIssueCompliance(payload: {
     verdict: report.verdict,
     score: report.score,
     criticalFailures: report.criticalFailures,
+    unresolvedBlockers: report.unresolvedBlockers,
     controls: report.controls.map((c) => ({
       id: c.id,
       citation: c.citation,
@@ -175,4 +213,23 @@ export async function recordComplianceSignoff(payload: {
     ledgerHash: result.ledgerEntry.hash,
     ledgerChainValid: result.verification.valid,
   };
+}
+
+export async function publishConfluenceCertificateAction(payload: {
+  issueKey?: string;
+  spaceKey?: string;
+}) {
+  if (!payload?.issueKey) {
+    return { error: 'issueKey is required' };
+  }
+  return publishConfluenceAuditCertificate(payload.issueKey, payload.spaceKey);
+}
+
+export async function inspectTeamworkContextAction(payload: {
+  issueKey?: string;
+}) {
+  if (!payload?.issueKey) {
+    return { error: 'issueKey is required' };
+  }
+  return fetchTeamworkGraphContext(payload.issueKey);
 }

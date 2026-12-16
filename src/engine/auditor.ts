@@ -18,6 +18,19 @@ export interface SignOffRecord {
   note?: string;
 }
 
+export interface CommentAuthorEntry {
+  accountId?: string;
+  displayName?: string;
+  body: unknown;
+}
+
+export interface GraphSummary {
+  source: 'teamwork_graph' | 'cross_product_fallback';
+  nodesCount: number;
+  edgesCount: number;
+  connectedEntities: string[];
+}
+
 export interface IssueContext {
   issueKey: string;
   projectKey: string;
@@ -30,6 +43,8 @@ export interface IssueContext {
   reporterName?: string;
   labels: string[];
   comments: unknown[];
+  commentAuthors?: CommentAuthorEntry[];
+  unresolvedBlockers?: string[];
   linkedConfluencePages: LinkedPage[];
   signOff?: SignOffRecord;
 }
@@ -56,6 +71,7 @@ export interface AuditReport {
   passedCount: number;
   totalCount: number;
   criticalFailures: string[];
+  unresolvedBlockers: string[];
   controls: ControlEvaluation[];
   linkedConfluencePages: LinkedPage[];
   signOff?: SignOffRecord;
@@ -68,6 +84,9 @@ interface AdfNode {
   content?: AdfNode[];
   attrs?: Record<string, unknown>;
 }
+
+const NEGATION_OR_DEFERRAL_RE =
+  /\b(no|not|without|missing|lack(?:ing)?|skip(?:ped|ping)?|todo|tbd|pending|later|none|never|won't|wouldn't|haven't|hasn't|didn't|untested|unverified|blocked|incomplete|not\s+applicable)\b/i;
 
 export function extractPlainTextFromAdf(input: unknown): string {
   if (input == null) return '';
@@ -93,16 +112,26 @@ export function extractPlainTextFromAdf(input: unknown): string {
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+function splitClauses(corpus: string): string[] {
+  return corpus
+    .split(/[\n.!?;—]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function combineCorpus(issue: IssueContext): string {
   const desc = extractPlainTextFromAdf(issue.description);
-  const commentText = issue.comments
-    .map((c) => extractPlainTextFromAdf(c))
-    .join(' ');
+  const commentText = (issue.commentAuthors?.length
+    ? issue.commentAuthors.map((c) => extractPlainTextFromAdf(c.body))
+    : issue.comments.map((c) => extractPlainTextFromAdf(c))
+  ).join('. ');
   const labelText = issue.labels.join(' ');
   const pageText = issue.linkedConfluencePages
     .map((p) => `${p.title} ${p.url}`)
-    .join(' ');
-  return `${issue.summary} ${desc} ${commentText} ${labelText} ${pageText}`.trim();
+    .join('. ');
+  return [issue.summary, desc, commentText, labelText, pageText]
+    .filter(Boolean)
+    .join('. ');
 }
 
 function hasSeparationOfDuties(issue: IssueContext): { passed: boolean; evidence: string } {
@@ -153,17 +182,69 @@ function hasConfluenceSop(issue: IssueContext, corpus: string): { passed: boolea
   };
 }
 
-function evaluatePattern(
+export function evaluateEvidenceWithNegation(
   corpus: string,
-  regex: RegExp,
+  positiveRegex: RegExp,
   passMessage: string,
-  failMessage: string
+  failMessage: string,
+  allowPositivePhrases?: RegExp
 ): { passed: boolean; evidence: string } {
-  const match = corpus.match(regex);
-  if (match) {
+  const clauses = splitClauses(corpus);
+  let negatedCatch: string | undefined;
+
+  for (const clause of clauses) {
+    const match = clause.match(positiveRegex);
+    if (!match) continue;
+
+    // Allow explicit "no PII" / "no PHI" / "no breaking" safety assertions when specified
+    if (allowPositivePhrases && allowPositivePhrases.test(clause)) {
+      return { passed: true, evidence: `${passMessage} (verified clause: "${clause.slice(0, 80)}").` };
+    }
+
+    if (NEGATION_OR_DEFERRAL_RE.test(clause)) {
+      negatedCatch = clause;
+      continue;
+    }
+
     return { passed: true, evidence: `${passMessage} (matched: "${match[0]}").` };
   }
+
+  if (negatedCatch) {
+    return {
+      passed: false,
+      evidence: `Negation/deferral caught in ticket text: "${negatedCatch.slice(0, 90)}" — ${failMessage}`,
+    };
+  }
+
   return { passed: false, evidence: failMessage };
+}
+
+function evaluateQaAndPeerReview(
+  issue: IssueContext,
+  corpus: string
+): { passed: boolean; evidence: string } {
+  // 1. Check independent peer-review comment from a different author
+  if (issue.commentAuthors?.length && issue.assigneeAccountId) {
+    for (const c of issue.commentAuthors) {
+      if (!c.accountId || c.accountId === issue.assigneeAccountId) continue;
+      const text = extractPlainTextFromAdf(c.body);
+      const res = evaluateEvidenceWithNegation(
+        text,
+        /\b(lgtm|approved|peer[\s-]?review(?:ed)?|qa[\s-]?pass(?:ed)?|verified|tests?\s+(?:pass|green))\b/i,
+        `Independent peer-review evidence by ${c.displayName || c.accountId}`,
+        ''
+      );
+      if (res.passed) return res;
+    }
+  }
+
+  // 2. Fallback to negation-aware corpus check
+  return evaluateEvidenceWithNegation(
+    corpus,
+    /\b(test(?:ed|ing|s)?\s+(?:pass(?:ed)?|green|verified|complete)|qa[\s-]?pass(?:ed)?|unit\s+test(?:s)?\s+pass|integration\s+test(?:s)?\s+pass|staging\s+verified|pr\s+#?\d+|peer[\s-]?review(?:ed)?|security[\s-]?verified)\b/i,
+    'Testing/peer-review verification found',
+    'No valid QA, passing test run, or peer-review verification evidence found.'
+  );
 }
 
 function evaluateControl(
@@ -189,57 +270,55 @@ function evaluateControl(
     case 'FIN-03':
     case 'MED-05':
     case 'SOC-04':
-      check = evaluatePattern(
+      check = evaluateEvidenceWithNegation(
         corpus,
-        /\b(rollback|revert|backout|kill[\s-]?switch|feature[\s-]?flag|downtime|contingency|failover|restore)\b/i,
+        /\b(rollback|revert|backout|kill[\s-]?switch|feature[\s-]?flag|downtime\s+(?:plan|fallback)|contingency|failover|restore\s+procedure)\b/i,
         'Rollback/contingency steps documented',
-        'No rollback, revert, or contingency procedure detected in description or comments.'
+        'No active rollback, revert, or contingency procedure detected.'
       );
       break;
 
     case 'FIN-04':
-      check = evaluatePattern(
+      check = evaluateEvidenceWithNegation(
         corpus,
-        /\b(pii|cardholder|pan|pci|ndpa|gdpr|bvn|tokeniz|encrypt|masking|no\s+pii|no\s+cardholder)\b/i,
+        /\b(pii|cardholder|pan|pci|ndpa|gdpr|bvn|tokeniz(?:e|ed|ation)|encrypt(?:ed|ion)|mask(?:ed|ing))\b/i,
         'PII/cardholder data impact addressed',
-        'No PII, NDPA, or cardholder data impact assessment found.'
+        'No valid PII, NDPA, or cardholder data impact assessment found.',
+        /\b(no\s+(?:pii|cardholder|pan)|zero\s+pii|does\s+not\s+(?:store|touch|process)\s+(?:pii|pan|cardholder))\b/i
       );
       break;
 
     case 'MED-01':
-      check = evaluatePattern(
+      check = evaluateEvidenceWithNegation(
         corpus,
-        /\b(phi|ephi|hipaa|patient|minimum\s+necessary|de-?identif|no\s+phi)\b/i,
+        /\b(phi|ephi|hipaa|patient\s+data|minimum\s+necessary|de-?identif(?:ied|ication))\b/i,
         'PHI scope / minimum-necessary check documented',
-        'No PHI/ePHI exposure or minimum-necessary assessment found.'
+        'No valid PHI/ePHI exposure or minimum-necessary assessment found.',
+        /\b(no\s+(?:phi|ephi)|zero\s+phi|does\s+not\s+(?:store|touch|expose)\s+(?:phi|ephi))\b/i
       );
       break;
 
     case 'MED-04':
-      check = evaluatePattern(
+      check = evaluateEvidenceWithNegation(
         corpus,
-        /\b(tls|aes|encrypt|audit\s+log|audit\s+trail|kms|mfa|access\s+log)\b/i,
+        /\b(tls|aes(?:-\d+)?|encrypt(?:ed|ion)|audit\s+log(?:s|ging)?|audit\s+trail|kms|mfa|access\s+log(?:s)?)\b/i,
         'Encryption / audit trail controls documented',
-        'No encryption (TLS/AES) or audit trail verification notes found.'
+        'No valid encryption (TLS/AES) or audit trail verification notes found.'
       );
       break;
 
     case 'FIN-05':
     case 'SOC-02':
-      check = evaluatePattern(
-        corpus,
-        /\b(test(ed|ing)?|qa[\s-]?pass(ed)?|unit\s+test|integration\s+test|staging|pr\s+#?\d+|peer[\s-]?review|security[\s-]?verified)\b/i,
-        'Testing/peer-review verification found',
-        'No QA, automated test, or peer-review verification evidence found.'
-      );
+      check = evaluateQaAndPeerReview(issue, corpus);
       break;
 
     case 'SOC-05':
-      check = evaluatePattern(
+      check = evaluateEvidenceWithNegation(
         corpus,
-        /\b(low[\s-]?risk|medium[\s-]?risk|high[\s-]?risk|risk[\s-]?(tier|level|impact)|blast\s+radius|no\s+breaking)\b/i,
+        /\b(low[\s-]?risk|medium[\s-]?risk|high[\s-]?risk|risk[\s-]?(?:tier|level|impact)|blast\s+radius)\b/i,
         'Change risk classification documented',
-        'No change risk tier or blast-radius classification found.'
+        'No change risk tier or blast-radius classification found.',
+        /\bno\s+breaking\s+changes?\b/i
       );
       break;
 
@@ -266,6 +345,7 @@ export function evaluateIssueCompliance(
   const framework = FRAMEWORKS[frameworkId];
   const corpus = combineCorpus(issue);
   const controls = framework.controls.map((c) => evaluateControl(c, issue, corpus));
+  const unresolvedBlockers = issue.unresolvedBlockers || [];
 
   const totalWeight = controls.reduce((sum, c) => sum + c.weight, 0);
   const earnedWeight = controls.reduce((sum, c) => (c.passed ? sum + c.weight : sum), 0);
@@ -274,6 +354,10 @@ export function evaluateIssueCompliance(
   const criticalFailures = controls
     .filter((c) => !c.passed && c.severity === 'critical')
     .map((c) => `${c.id}: ${c.title}`);
+
+  if (unresolvedBlockers.length > 0) {
+    criticalFailures.push(`BLOCKERS: Unresolved blocker issue(s) (${unresolvedBlockers.join(', ')})`);
+  }
 
   let verdict: AuditVerdict;
   if (score >= 80 && criticalFailures.length === 0) {
@@ -295,6 +379,7 @@ export function evaluateIssueCompliance(
     passedCount: controls.filter((c) => c.passed).length,
     totalCount: controls.length,
     criticalFailures,
+    unresolvedBlockers,
     controls,
     linkedConfluencePages: issue.linkedConfluencePages,
     signOff: issue.signOff,
@@ -321,6 +406,23 @@ export function formatAuditCommentAdf(
       },
     ],
   }));
+
+  if (report.unresolvedBlockers.length > 0) {
+    controlItems.push({
+      type: 'listItem',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: `[BLOCKER] Unresolved Jira blocking issues detected: ${report.unresolvedBlockers.join(', ')}`,
+            },
+          ],
+        },
+      ],
+    });
+  }
 
   const footerText = ledgerEntry
     ? `SHA-256 Ledger Proof #${ledgerEntry.index}: ${ledgerEntry.hash} (prev: ${ledgerEntry.prevHash.slice(0, 12)}...)`
@@ -372,6 +474,9 @@ export function formatEvidencePacketMarkdown(
     `- **Evaluated At:** ${report.evaluatedAt}`,
   ];
 
+  if (report.unresolvedBlockers.length > 0) {
+    lines.push(`- **Unresolved Blockers:** ${report.unresolvedBlockers.join(', ')}`);
+  }
   if (report.signOff) {
     lines.push(
       `- **Dual Sign-Off:** ${report.signOff.reviewerName} (${report.signOff.signedOffAt})`
@@ -402,4 +507,70 @@ export function formatEvidencePacketMarkdown(
   }
 
   return lines.join('\n');
+}
+
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function formatConfluenceCertificateStorageXml(
+  report: AuditReport,
+  ledgerEntry?: LedgerEntry,
+  graphSummary?: GraphSummary
+): string {
+  const statusColor =
+    report.verdict === 'PASS'
+      ? 'Green'
+      : report.verdict === 'NEEDS_REVIEW'
+      ? 'Yellow'
+      : 'Red';
+
+  const controlRows = report.controls
+    .map(
+      (c) => `<tr>
+        <td><strong>${escapeXml(c.id)}</strong><br/><sub>${escapeXml(c.citation)}</sub></td>
+        <td>${escapeXml(c.title)}</td>
+        <td><strong>${c.passed ? 'PASS' : 'FAIL'}</strong></td>
+        <td>${escapeXml(c.passed ? c.evidence : c.remediation)}</td>
+      </tr>`
+    )
+    .join('\n');
+
+  const graphSection = graphSummary
+    ? `<h2>Teamwork Graph Context</h2>
+       <p>Source: <strong>${escapeXml(graphSummary.source)}</strong> | Nodes: ${graphSummary.nodesCount} | Edges: ${graphSummary.edgesCount}</p>
+       <ul>${graphSummary.connectedEntities.map((e) => `<li>${escapeXml(e)}</li>`).join('')}</ul>`
+    : '';
+
+  return `<ac:structured-macro ac:name="info">
+  <ac:rich-text-body>
+    <p><strong>RegLedger Regulatory Audit Certificate</strong> — Issue <strong>${escapeXml(report.issueKey)}</strong> | Verdict: <ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">${statusColor}</ac:parameter><ac:parameter ac:name="title">${escapeXml(report.verdict)} (${report.score}/100)</ac:parameter></ac:structured-macro></p>
+  </ac:rich-text-body>
+</ac:structured-macro>
+<h2>Audit Metadata</h2>
+<table>
+  <tbody>
+    <tr><th>Jira Issue</th><td>${escapeXml(report.issueKey)} — ${escapeXml(report.summary)}</td></tr>
+    <tr><th>Framework</th><td>${escapeXml(report.frameworkName)}</td></tr>
+    <tr><th>Score &amp; Verdict</th><td>${report.score}/100 (${escapeXml(report.verdict)})</td></tr>
+    <tr><th>Dual Sign-Off</th><td>${report.signOff ? escapeXml(`${report.signOff.reviewerName} at ${report.signOff.signedOffAt}`) : 'Not recorded'}</td></tr>
+    <tr><th>Evaluated At</th><td>${escapeXml(report.evaluatedAt)}</td></tr>
+    <tr><th>SHA-256 Ledger Proof</th><td><code>${escapeXml(ledgerEntry ? `#${ledgerEntry.index} | ${ledgerEntry.hash}` : 'Pending')}</code></td></tr>
+  </tbody>
+</table>
+<h2>Control Evaluation Matrix</h2>
+<table>
+  <thead>
+    <tr><th>Control</th><th>Requirement</th><th>Status</th><th>Evidence / Remediation</th></tr>
+  </thead>
+  <tbody>
+    ${controlRows}
+  </tbody>
+</table>
+${graphSection}`;
 }

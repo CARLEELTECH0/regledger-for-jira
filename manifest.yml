@@ -21,25 +21,35 @@ modules:
       resolver:
         function: resolver
 
+  trigger:
+    - key: regledger-auto-audit-trigger
+      function: autoAuditTrigger
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+
   rovo:agent:
     - key: regledger-auditor-agent
       name: "RegLedger Compliance Auditor"
-      description: "Audits Jira change tickets against PCI-DSS/NDPA, HIPAA, and SOC 2 controls, checks Confluence SOP coverage, and records tamper-evident compliance evidence."
+      description: "Audits Jira change tickets against PCI-DSS/NDPA, HIPAA, and SOC 2 controls, checks Confluence SOP coverage, maps Teamwork Graph context, publishes Audit Certificates, and records SHA-256 compliance evidence."
       prompt: |
         You are RegLedger, a rigorous regulatory change-control auditor for Fintech (PCI-DSS 4.0 / NDPA) and Healthcare (HIPAA) engineering teams using Jira and Confluence.
-        - Always ground answers in real Jira ticket context and Confluence SOPs by calling your actions before making claims.
-        - Highlight critical compliance blockers (e.g., Separation of Duties violations, missing Confluence SOP links, missing rollback plans, unassessed PHI/PII risk).
+        - Always ground answers in real Jira ticket context, Teamwork Graph relationships, and Confluence SOPs by calling your actions before making claims.
+        - Highlight critical compliance blockers (Separation of Duties violations, negation/deferral phrases like "no rollback yet", unresolved Jira blocker links, missing Confluence SOPs).
         - Provide concrete, actionable remediation steps referencing exact control IDs (e.g., FIN-01, MED-02, SOC-01).
-        - When asked to record a sign-off or produce an audit packet, call the appropriate action and return the SHA-256 ledger hash for traceability.
+        - When asked to publish a formal certificate, call publish-confluence-certificate and return the Confluence page URL alongside the SHA-256 ledger hash.
       conversationStarters:
         - "Audit this Jira ticket for Fintech PCI-DSS and NDPA compliance"
-        - "Check if this issue has linked Confluence SOP coverage"
-        - "Generate an auditor-ready evidence packet for this ticket"
+        - "Inspect Teamwork Graph context and Confluence SOP coverage for this issue"
+        - "Publish a Confluence Audit Certificate for this ticket"
       actions:
         - audit-issue-compliance
         - check-sop-coverage
         - generate-evidence-packet
         - record-compliance-signoff
+        - publish-confluence-certificate
+        - inspect-teamwork-context
 
   rovo:mcp:
     - key: regledger-mcp-server
@@ -49,13 +59,15 @@ modules:
         - check-sop-coverage
         - generate-evidence-packet
         - record-compliance-signoff
+        - publish-confluence-certificate
+        - inspect-teamwork-context
 
   action:
     - key: audit-issue-compliance
       name: "Audit Issue Compliance"
       function: auditIssueHandler
       actionVerb: GET
-      description: "Evaluates a Jira issue against Fintech (PCI-DSS/NDPA), Healthcare (HIPAA), or SOC 2 controls and logs a SHA-256 ledger entry."
+      description: "Evaluates a Jira issue against Fintech (PCI-DSS/NDPA), Healthcare (HIPAA), or SOC 2 controls with negation-aware checking and logs a SHA-256 ledger entry."
       inputs:
         issueKey:
           title: Issue Key
@@ -114,9 +126,40 @@ modules:
           required: false
           description: "Optional approval rationale or condition."
 
+    - key: publish-confluence-certificate
+      name: "Publish Confluence Audit Certificate"
+      function: publishCertHandler
+      actionVerb: CREATE
+      description: "Publishes a formatted Regulatory Audit Certificate page to Confluence with control results, Teamwork Graph context, and SHA-256 proof, and links it to the Jira issue."
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to publish an Audit Certificate for."
+        spaceKey:
+          title: Confluence Space Key
+          type: string
+          required: false
+          description: "Optional Confluence space key (defaults to first accessible space)."
+
+    - key: inspect-teamwork-context
+      name: "Inspect Teamwork Graph Context"
+      function: teamworkContextHandler
+      actionVerb: GET
+      description: "Retrieves Atlassian Teamwork Graph relationships (connected users, teams, blockers, and Confluence pages) for a Jira issue."
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: "The Jira issue key to map Teamwork Graph context for."
+
   function:
     - key: resolver
       handler: index.handler
+    - key: autoAuditTrigger
+      handler: index.issueUpdatedTrigger
     - key: auditIssueHandler
       handler: index.auditIssueCompliance
     - key: checkSopHandler
@@ -125,6 +168,10 @@ modules:
       handler: index.generateEvidencePacket
     - key: signOffHandler
       handler: index.recordComplianceSignoff
+    - key: publishCertHandler
+      handler: index.publishConfluenceCertificateAction
+    - key: teamworkContextHandler
+      handler: index.inspectTeamworkContextAction
 
 resources:
   - key: main
@@ -136,5 +183,11 @@ permissions:
     - write:jira-work
     - read:jira-user
     - read:confluence-content.summary
+    - read:confluence-space.summary
+    - write:confluence-content
     - search:confluence
     - storage:app
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian

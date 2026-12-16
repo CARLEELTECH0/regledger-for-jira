@@ -5,6 +5,7 @@ import ForgeReconciler, {
   DynamicTable,
   Heading,
   Inline,
+  Link,
   Lozenge,
   ProgressBar,
   SectionMessage,
@@ -30,6 +31,8 @@ const FRAMEWORK_OPTIONS = [
 
 const IssuePanelView = ({ issueKey }) => {
   const [audit, setAudit] = useState(null);
+  const [graph, setGraph] = useState(null);
+  const [certResult, setCertResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [reviewerName, setReviewerName] = useState('');
@@ -39,8 +42,12 @@ const IssuePanelView = ({ issueKey }) => {
   const loadAudit = async () => {
     setLoading(true);
     try {
-      const res = await invoke('getIssueAudit', { issueKey });
-      setAudit(res);
+      const [auditRes, graphRes] = await Promise.all([
+        invoke('getIssueAudit', { issueKey }),
+        invoke('getTeamworkContext', { issueKey }).catch(() => null),
+      ]);
+      setAudit(auditRes);
+      setGraph(graphRes);
     } catch (err) {
       setBanner({ type: 'error', text: err.message || 'Audit failed' });
     } finally {
@@ -64,6 +71,26 @@ const IssuePanelView = ({ issueKey }) => {
       });
     } catch (err) {
       setBanner({ type: 'error', text: err.message || 'Failed to post comment' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePublishCertificate = async () => {
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await invoke('publishConfluenceCertificate', { issueKey });
+      setCertResult(res);
+      setBanner({
+        type: 'success',
+        text: `Confluence Audit Certificate published (${res.title}).`,
+      });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err.message || 'Failed to publish Confluence certificate',
+      });
     } finally {
       setBusy(false);
     }
@@ -144,6 +171,15 @@ const IssuePanelView = ({ issueKey }) => {
           </SectionMessage>
         )}
 
+        {report.unresolvedBlockers?.length > 0 && (
+          <SectionMessage appearance="error">
+            <Text>
+              Unresolved Jira blockers detected: {report.unresolvedBlockers.join(', ')}.
+              Resolve blocking issues before release.
+            </Text>
+          </SectionMessage>
+        )}
+
         <SectionMessage
           appearance={
             report.verdict === 'PASS'
@@ -179,7 +215,30 @@ const IssuePanelView = ({ issueKey }) => {
           <Button appearance="default" isDisabled={busy} onClick={handlePostComment}>
             Post Audit Comment & Label
           </Button>
+          <Button appearance="default" isDisabled={busy} onClick={handlePublishCertificate}>
+            Publish Confluence Certificate
+          </Button>
         </Inline>
+
+        {certResult && (
+          <SectionMessage appearance="confirmation">
+            <Text>
+              Certificate Page #{certResult.pageId}:{' '}
+              <Link href={certResult.url}>{certResult.title}</Link>
+            </Text>
+          </SectionMessage>
+        )}
+
+        {graph && (
+          <Box paddingBlockStart="space.100">
+            <Stack space="space.050">
+              <Heading as="h4">
+                Teamwork Graph Context ({graph.source} — {graph.nodesCount} nodes)
+              </Heading>
+              <Text>{graph.connectedEntities.join(' | ')}</Text>
+            </Stack>
+          </Box>
+        )}
 
         <Box paddingBlockStart="space.100">
           <Stack space="space.100">
@@ -296,7 +355,7 @@ const ProjectPageView = ({ projectKey }) => {
             onChange={handleFrameworkChange}
           />
           <Button appearance="primary" isDisabled={busy} onClick={loadDashboard}>
-            Refresh Project Audit
+            Verify Chain Integrity & Refresh
           </Button>
         </Inline>
 

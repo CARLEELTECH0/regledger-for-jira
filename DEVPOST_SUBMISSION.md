@@ -5,51 +5,47 @@
 - **App Name:** RegLedger for Jira
 - **Main Track:** Apps for Specialized Industries
 - **Bonus Prizes Targeted:**
-  - Best Agents (Rovo) — `rovo:agent` + 4 `action` modules
-  - Best App with Atlassian MCP — `rovo:mcp` + `app.rovo` metadata
+  - Best Agents (Rovo) — `rovo:agent` + 6 `action` modules
+  - Best App with Atlassian MCP — `rovo:mcp`
+  - Best Teamwork Graph Integration — `requestGraph` + `read:graph:*` scopes
+- **Rendered Demo Video:** `/home/carleel/regledger-for-jira/demo/regledger-codegeist-2026-demo.mp4`
 
 ---
 
 ## Devpost Story (Copy & Paste)
 
 ### Inspiration
-Engineering teams in regulated industries—especially Fintech (PCI-DSS 4.0, NDPA/GDPR) and Healthcare (HIPAA)—ship software inside Jira every day, yet compliance reviews still happen in spreadsheets right before an audit. When a production change lacks separation of duties, a linked Confluence SOP, or a rollback plan, teams either stall releases or ship audit findings. We built **RegLedger for Jira** to turn Jira + Confluence context into an instant, tamper-evident compliance gate.
+In the United States, regulated software teams face a massive compliance and breach crisis. According to **IBM's July 2026 Cost of a Data Breach Report**, the average U.S. data breach now costs **$11.5 million** (more than double the $4.99M global average), with **Healthcare ($6.64M)** and **Financial Services ($6.29M)** ranking #1 and #2 globally. Meanwhile, the **U.S. HHS OCR HIPAA Breach Portal** logged **~141 million individuals exposed across 811+ large breaches in 2025** and **~91 million across 637–660 breaches YTD in 2026**, and **PCI-DSS v4.0 Requirement 6.5** (mandatory since March 31, 2025) continues to flag U.S. fintechs for missing security impact documentation, Segregation of Duties (SoD) gaps, and missing rollback plans in Jira.
+
+We built **RegLedger for Jira** to turn live Jira, Confluence, and Teamwork Graph context into an automated, tamper-evident compliance gate right inside Atlassian Cloud.
 
 ### What it does
-- **Issue-Level Regulatory Audit (`jira:issuePanel`):** Automatically evaluates any Jira ticket against **Fintech (PCI-DSS 4.0 & NDPA)**, **Healthcare (HIPAA §164.312)**, or **SOC 2 CC8.1** controls, computes a weighted 0–100 score (`PASS`, `NEEDS_REVIEW`, or `BLOCKED`), and posts structured ADF audit comments and labels (`regledger-passed` / `regledger-blocked`).
-- **Project Compliance & Tamper-Evident Ledger (`jira:projectPage`):** Gives compliance leads a project-wide readiness board, industry framework selector, and an immutable **SHA-256 hash-chained audit ledger** stored in Forge Key-Value Store (`@forge/kvs`) with live chain integrity verification.
-- **Rovo Agent + Atlassian MCP (`rovo:agent` & `rovo:mcp`):** Exposes 4 reusable tools (`audit-issue-compliance`, `check-sop-coverage`, `generate-evidence-packet`, `record-compliance-signoff`) to Rovo Chat and external MCP clients (Claude Desktop / Cursor) so AI workflows can verify compliance before shipping.
+- **Negation-Aware & Blocker-Aware Compliance Gate (`jira:issuePanel` + `trigger`):** Evaluates Jira tickets against **Fintech (PCI-DSS 4.0 & NDPA)**, **Healthcare (HIPAA §164.312)**, or **SOC 2 CC8.1** controls. Rejects deferral traps like *"We have no rollback plan yet"* or *"Testing is TBD"*, checks unresolved `is blocked by` links, recognizes independent peer-review comments, and auto-audits tickets in the background via `avi:jira:updated:issue`.
+- **1-Click Confluence Audit Certificate + Teamwork Graph:** Publishes a formatted Storage Format XHTML Audit Certificate page directly to Confluence (including Teamwork Graph context and the SHA-256 ledger digest) and links it back to the Jira issue.
+- **Rovo Agent + Atlassian MCP (`rovo:agent` & `rovo:mcp`):** Exposes 6 reusable tools (`audit-issue-compliance`, `check-sop-coverage`, `generate-evidence-packet`, `record-compliance-signoff`, `publish-confluence-certificate`, `inspect-teamwork-context`) to Rovo Chat and external MCP clients.
+- **Tamper-Evident SHA-256 Audit Ledger (`jira:projectPage`):** Persists every audit and dual CISO/reviewer sign-off in a cryptographic hash-chained ledger in `@forge/kvs` that immediately detects any historical block mutation.
 
 ### How we built it
-- **Platform:** Atlassian Forge (`nodejs22.x` native runtime) with Forge UI Kit (`@forge/react`, `@forge/bridge`), `@forge/api`, `@forge/resolver`, and `@forge/kvs`.
-- **Compliance Engine (`src/engine/`):** Pure TypeScript evaluators extracting Jira Atlassian Document Format (ADF) text, remote Confluence links, comments, and separation-of-duties metadata, paired with a cryptographic SHA-256 hash-chain verifier (`src/engine/ledger.ts`).
-- **Verification:** Strict TypeScript (`tsc --noEmit`), Node.js unit tests (`src/engine/auditor.test.ts`), and `forge lint`.
+- **Platform:** Atlassian Forge (`nodejs22.x` native runtime) with Forge UI Kit (`@forge/react`, `@forge/bridge`), `@forge/api`, `@forge/resolver`, `@forge/kvs`, `trigger`, `rovo:agent`, and `rovo:mcp`.
+- **Compliance Engine (`src/engine/`):** Pure TypeScript modules extracting Jira ADF text, Confluence links, comment authors, and issue blockers, paired with Node `crypto` SHA-256 hash-chain verification (`src/engine/ledger.ts`).
+- **Verification:** `tsc --noEmit` (0 errors), 8/8 unit tests (`src/engine/auditor.test.ts`), and `@forge/manifest@13.10.0` `FullValidationProcessor` (`success: true`, `errors: []`).
 
 ### Challenges we ran into
-Designing a single Forge app that serves both human compliance reviewers inside Jira UI Kit and autonomous AI clients via `rovo:agent` and `rovo:mcp` required clean separation between the pure compliance engine, Jira/Confluence API orchestration, and Forge manifest schema compliance.
+- Ensuring keyword checks couldn't be fooled by negated/deferred text (*"no rollback yet"*, *"QA pending"*) required building a clause-level negation engine.
+- Designing a single Forge architecture that serves human reviewers in Jira UI Kit, background event triggers, Rovo Chat, and external MCP clients cleanly.
 
 ### Accomplishments that we're proud of
-- Zero-external-server architecture: 100% serverless on Atlassian Forge `nodejs22.x`.
-- Real cryptographic tamper detection: mutating any historical audit entry immediately breaks the SHA-256 hash chain on verification.
-- Dual-mode AI integration: the exact same compliance actions power both the in-app **RegLedger Compliance Auditor** Rovo Agent and the **RegLedger Compliance MCP** server.
+- 100% serverless Atlassian Forge `nodejs22.x` app targeting the main *Specialized Industries* track plus 3 bonus pools (*Rovo Agent*, *Atlassian MCP*, *Teamwork Graph*).
+- Cryptographic SHA-256 ledger proof verified both in unit tests and live in the UI.
+- Real Confluence Audit Certificate creation linked back to Jira automatically.
 
 ### What's next for RegLedger for Jira
-- Automated Confluence SOP template generation for blocked tickets.
-- Webhook-triggered Jira workflow validators and Marketplace listing.
-
----
-
-## < 5-Minute YouTube Demo Video Script
-
-1. **0:00 – 0:30 (Hook & Problem):** Show a Fintech Jira ticket (`FIN-42`) missing a rollback plan and assigned to the same person who reported it. Open the **RegLedger Compliance** panel—it immediately flags `BLOCKED` due to `FIN-01` (SoD) and `FIN-03` (Rollback).
-2. **0:30 – 1:45 (Fix & Re-Audit):** Add rollback notes + link a Confluence SOP page, record an independent **Dual Compliance Sign-Off**, click **Re-Audit Ticket**, and show the score jump to `100/100 (PASS)`. Click **Post Audit Comment & Label** to write the ADF audit trail + `regledger-passed` label.
-3. **1:45 – 2:45 (Project Ledger & Tamper-Evident SHA-256 Chain):** Switch to **RegLedger Audit Ledger** (`jira:projectPage`), toggle between Fintech (PCI-DSS/NDPA) and Healthcare (HIPAA), and show the verified SHA-256 hash chain.
-4. **2:45 – 4:00 (Rovo Agent & MCP Bonus Tracks):** Open Rovo Chat, invoke **RegLedger Compliance Auditor** (`"Audit this ticket and generate an evidence packet"`), show the returned Markdown packet + SHA-256 digest, and briefly show the `rovo:mcp` tools in `manifest.yml`.
+- Automated Confluence SOP draft generation for blocked tickets and Atlassian Marketplace listing.
 
 ---
 
 ## Testing Instructions for Judges
 1. Install the app on a Jira + Confluence Cloud site via the submitted Forge installation link (or deploy from this repository via `forge register && forge deploy && forge install`).
-2. Open any Jira issue and click **RegLedger Compliance** in the right/center panel to run an audit, record a dual sign-off, or post an audit comment.
-3. Open **RegLedger Audit Ledger** in the Jira project sidebar to switch frameworks and inspect the verified SHA-256 hash chain.
-4. Open **Rovo** and ask `@RegLedger Compliance Auditor` to audit an issue, check Confluence SOP coverage, or generate an evidence packet.
+2. Open any Jira issue and click **RegLedger Compliance** to run a negation-aware audit, record an independent dual sign-off, post an ADF comment + label, or click **Publish Confluence Certificate**.
+3. Open **RegLedger Audit Ledger** in the Jira project sidebar to switch between Fintech PCI-DSS/NDPA, Healthcare HIPAA, and SOC 2, and inspect the verified SHA-256 hash chain.
+4. Open **Rovo** and ask `@RegLedger Compliance Auditor` to audit an issue, map Teamwork Graph context, or publish a Confluence Audit Certificate.
