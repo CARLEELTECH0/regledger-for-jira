@@ -142,15 +142,17 @@ def main() -> None:
             cursor += dur5
             wait_until(cursor)
 
-            # Scene 6: Project Audit Ledger + Healthcare HIPAA + Live Tamper Attack
+            # Scene 6: Project Audit Ledger + Healthcare HIPAA + Live Tamper Attack + Outcome
             sc6 = by_id["scene_06"]
             dur6 = sc6["duration_ms"] / 1000.0
             page.evaluate("(c) => window.setCaption(c)", sc6["caption"])
             page.click("#tab-ledger")
-            time.sleep(min(5.0, dur6 * 0.25))
+            time.sleep(min(4.0, dur6 * 0.22))
             page.select_option("#frameworkSelect", "healthcare_hipaa")
-            time.sleep(min(5.0, dur6 * 0.25))
+            time.sleep(min(4.0, dur6 * 0.22))
             page.click("#btn-tamper")
+            time.sleep(min(3.5, dur6 * 0.20))
+            page.evaluate("window.showOutcome()")
             cursor += dur6
             wait_until(cursor)
 

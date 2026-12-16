@@ -237,60 +237,60 @@
     </aside>
 
     <main class="main">
-      <!-- VIEW 0: REAL U.S. DATASET & PROBLEM STORY -->
+      <!-- VIEW 0: REAL NIGERIA + GLOBAL DATASET & PROBLEM STORY -->
       <section id="view-story">
         <div class="card" style="margin-bottom:16px; background: linear-gradient(135deg, #091e42 0%, #0747a6 100%); color:#fff; border:none;">
           <span class="lozenge" style="background: rgba(255,255,255,0.16); color:#fff;">Codegeist 2026 · Apps for Specialized Industries</span>
-          <h1 style="color:#fff; font-size:26px; margin:10px 0 6px;">Why Regulated U.S. Teams Are Failing Audits Inside Jira</h1>
-          <p style="margin:0; font-size:14.5px; color:#deebff; max-width:960px; line-height:1.5;">
-            U.S. Fintech and Healthcare teams ship production changes in Jira every day, while change-control proof lives scattered across Confluence SOPs, PR comments, and spreadsheets—turning unvetted tickets into multi-million-dollar audit &amp; breach liabilities.
+          <h1 style="color:#fff; font-size:26px; margin:10px 0 6px;">One Rushed Jira Change Can Cost Millions — From Lagos to New York</h1>
+          <p style="margin:0; font-size:14.5px; color:#deebff; max-width:980px; line-height:1.5;">
+            Banks, fintechs, and hospitals move fast inside Jira every day—while their safety rules, approval trails, and policy docs sit disconnected. When a rushed Friday hotfix ships without real checks, the cost is catastrophic.
           </p>
         </div>
 
         <div class="story-grid">
           <div class="stat-card red">
-            <span class="lozenge BLOCKED">U.S. Breach Cost</span>
-            <div class="stat-num">$11.5M</div>
-            <div class="stat-sub">Average U.S. data breach cost (+11% YoY; &gt;2× the $4.99M global average)</div>
-            <div class="stat-src">IBM / Ponemon Cost of a Data Breach Report (July 2026)</div>
+            <span class="lozenge BLOCKED">Nigeria Fintech Fraud</span>
+            <div class="stat-num">₦52.26B / ₦25.85B</div>
+            <div class="stat-sub">Payment fraud losses across Nigerian banks &amp; fintechs (2024 peak incl. &gt;₦30B internal incident; 2025 total)</div>
+            <div class="stat-src">Nigeria Inter-Bank Settlement System (NIBSS)</div>
           </div>
           <div class="stat-card amber">
-            <span class="lozenge NEEDS_REVIEW">#1 &amp; #2 Costliest Sectors</span>
-            <div class="stat-num">$6.64M / $6.29M</div>
-            <div class="stat-sub">Healthcare ($6.64M) &amp; Financial Services ($6.29M) lead all global industries</div>
-            <div class="stat-src">IBM Cost of a Data Breach Report (July 2026)</div>
+            <span class="lozenge NEEDS_REVIEW">Nigeria NDPA Fines</span>
+            <div class="stat-num">₦555.8M / ₦766.2M</div>
+            <div class="stat-sub">Major privacy fines (Fidelity Bank 2024; MultiChoice 2025) + 1,300+ firms served compliance audit notices</div>
+            <div class="stat-src">Nigeria Data Protection Commission (NDPC)</div>
           </div>
           <div class="stat-card purple">
-            <span class="lozenge PURPLE">U.S. Healthcare PHI</span>
-            <div class="stat-num">~141M / ~91M</div>
-            <div class="stat-sub">Individuals exposed across 811+ large breaches (2025) &amp; 637–660 YTD (2026)</div>
-            <div class="stat-src">U.S. HHS OCR HIPAA Breach Portal (2025–2026)</div>
+            <span class="lozenge PURPLE">Global Breach Cost</span>
+            <div class="stat-num">$11.5M U.S. Avg</div>
+            <div class="stat-sub">Healthcare ($6.64M) &amp; Financial Services ($6.29M) remain #1 and #2 costliest industries worldwide</div>
+            <div class="stat-src">IBM Cost of a Data Breach Report (July 2026)</div>
           </div>
           <div class="stat-card">
-            <span class="lozenge INFO">U.S. Fintech Gate</span>
-            <div class="stat-num">PCI-DSS 4.0</div>
-            <div class="stat-sub">Req 6.5 mandatory since Mar 31, 2025: SoD, impact assessment &amp; rollback proof</div>
-            <div class="stat-src">PCI Security Standards Council / QSA Audit Findings</div>
+            <span class="lozenge INFO">Healthcare PHI Scale</span>
+            <div class="stat-num">~141M / ~91M</div>
+            <div class="stat-sub">People exposed across 811+ large U.S. health breaches (2025) and 637–660 YTD (2026)</div>
+            <div class="stat-src">U.S. HHS OCR HIPAA Breach Portal (2025–2026)</div>
           </div>
         </div>
 
         <div class="flow-row">
           <div class="card">
-            <h2>The Problem: Jira + Confluence Context Silos</h2>
-            <ul style="margin:0; padding-left:18px; font-size:13.5px; line-height:1.75; color:var(--text);">
-              <li>Engineers write <em>"no rollback plan yet"</em> or <em>"testing is TBD"</em>—naive keyword checks falsely pass them.</li>
-              <li>Same developer reports &amp; ships production hotfixes without independent peer/CISO sign-off (SoD violation).</li>
-              <li>Confluence SOPs and unresolved Jira blockers aren't verified before release, and audit logs aren't tamper-evident.</li>
+            <h2>The Everyday Problem Inside Jira</h2>
+            <ul style="margin:0; padding-left:18px; font-size:13.8px; line-height:1.8; color:var(--text);">
+              <li>Engineers rush out fixes writing <em>"we have no rollback plan yet"</em> or <em>"testing later"</em>—and basic checks miss the warning.</li>
+              <li>One person opens and approves their own production change with no second pair of eyes.</li>
+              <li>Policy pages and security blockers live in separate tabs, leaving teams scrambling in spreadsheets during audits.</li>
             </ul>
           </div>
           <div class="flow-arrow">→</div>
           <div class="card" style="border-color:#b3d4ff; background:#f7faff;">
-            <h2>The Solution: RegLedger for Jira (Atlassian Forge)</h2>
-            <ul style="margin:0; padding-left:18px; font-size:13.5px; line-height:1.75; color:var(--text);">
-              <li><strong>Negation-Aware Engine:</strong> Catches deferrals, unresolved blocker links &amp; SoD violations in real time.</li>
-              <li><strong>Event-Driven Auto-Audit:</strong> Forge trigger (<code>avi:jira:updated:issue</code>) gates tickets automatically.</li>
-              <li><strong>Cross-Product + AI:</strong> 1-click Confluence Audit Certificates, Teamwork Graph, <code>rovo:agent</code> &amp; <code>rovo:mcp</code>.</li>
-              <li><strong>Cryptographic Proof:</strong> SHA-256 hash-chained audit ledger in <code>@forge/kvs</code> detects any historical tamper.</li>
+            <h2>Where RegLedger Steps In — And What It Prevents</h2>
+            <ul style="margin:0; padding-left:18px; font-size:13.8px; line-height:1.8; color:var(--text);">
+              <li><strong>Catches Real Meaning:</strong> Spots skipped safety steps, self-approvals, and open security blockers automatically.</li>
+              <li><strong>Builds Proof Automatically:</strong> Records independent sign-offs and publishes instant Confluence audit certificates.</li>
+              <li><strong>Plain-English AI &amp; Tamper-Proof History:</strong> Lets teammates check release safety in Rovo and locks every record.</li>
+              <li><strong>What This Prevents:</strong> Stops rushed hotfix breaches, massive NDPA/PCI/HIPAA fines, and partner-bank shutdowns.</li>
             </ul>
           </div>
         </div>
@@ -415,6 +415,9 @@
           </thead>
           <tbody id="ledgerBody"></tbody>
         </table>
+        <div id="outcomeBanner" class="banner success hidden" style="margin-top:16px; margin-bottom:0; font-size:13.5px;">
+          <strong>What Solving This Prevents:</strong> Stops rushed hotfix breaches · Avoids multi-million-dollar NDPA, PCI-DSS &amp; HIPAA fines · Protects sponsor-bank partnerships · Replaces audit spreadsheet panic with tamper-proof proof.
+        </div>
       </section>
     </main>
   </div>
@@ -612,11 +615,16 @@
     document.getElementById('btn-reset').onclick = async () => {
       await fetch('/api/reset', { method: 'POST' });
       document.getElementById('actionBanner').classList.add('hidden');
+      document.getElementById('outcomeBanner').classList.add('hidden');
       refresh();
     };
 
     window.setCaption = (text) => {
       document.getElementById('captionText').textContent = text;
+    };
+
+    window.showOutcome = () => {
+      document.getElementById('outcomeBanner').classList.remove('hidden');
     };
 
     refresh();

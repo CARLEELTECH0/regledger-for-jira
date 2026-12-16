@@ -12,64 +12,61 @@ MODELS_DIR = Path(os.getenv("KOKORO_MODELS_DIR", str(ROOT / "models")))
 SCENES = [
     {
         "id": "scene_01",
-        "caption": "1/6 · U.S. Data Breach Crisis ($11.5M Avg) → RegLedger for Jira",
+        "caption": "1/6 · The Problem: From Lagos to New York, One Rushed Change Costs Millions",
         "text": (
-            "In the United States, software teams face a multi-million-dollar compliance crisis. "
-            "According to I-B-M's July twenty twenty-six Cost of a Data Breach Report, the average U.S. breach now hits eleven point five million dollars—"
-            "with Healthcare number one at six point six four million, and Financial Services number two at six point two nine million. "
-            "The U.S. H-H-S O-C-R Breach Portal logged over one hundred forty-one million individuals exposed in twenty twenty-five, and ninety-one million more in twenty twenty-six, "
-            "while mandatory P-C-I D-S-S four point zero Requirement six point five audits keep flagging unvetted Jira changes. "
-            "That's why we built RegLedger for Jira on Atlassian Forge."
+            "Across the world, a single rushed software update can trigger a financial disaster. "
+            "In Nigeria, banks and fintechs lost over fifty-two billion Naira to payment fraud in twenty twenty-four, "
+            "followed by half-billion-Naira privacy fines and compliance audits on more than thirteen hundred companies. "
+            "And globally, healthcare and financial breaches now cost six to eleven million dollars each. "
+            "Why does this keep happening? Because engineering teams move fast in Jira, while safety rules sit ignored."
         ),
     },
     {
         "id": "scene_02",
-        "caption": "2/6 · Negation-Aware Engine Catches 'No Rollback' & Blocker Traps",
+        "caption": "2/6 · The Issue: A Friday Hotfix That Looks Fine—Until Auditors Look Closer",
         "text": (
-            "Look at U.S. Fintech ticket FIN-42, a payment payout webhook update. "
-            "The description reads: We have no rollback plan yet, testing is T-B-D, and P-I-I assessment is pending. "
-            "A naive keyword tool sees the word rollback and falsely passes it. "
-            "RegLedger's negation-aware engine catches every deferral, flags the Separation of Duties conflict, "
-            "detects the unresolved SEC-101 blocker, and blocks release automatically."
+            "Picture a Friday evening hotfix on a payment ticket, FIN-42. "
+            "The developer writes: we have no rollback plan yet, testing later, and approves their own ticket—while a security blocker is still open. "
+            "Simple keyword tools get fooled by words like rollback and let it ship. "
+            "That is where RegLedger for Jira steps in. It reads the real meaning, catches the skipped safety steps, spots the self-approval, and blocks the release immediately."
         ),
     },
     {
         "id": "scene_03",
-        "caption": "3/6 · Remediation, Forge Auto-Trigger & Dual CISO Sign-Off",
+        "caption": "3/6 · How RegLedger Solves It: Automatic Re-Checks & Independent Sign-Off",
         "text": (
-            "Once the engineer adds the feature-flag kill switch, links the Confluence S-O-P, "
-            "and clears the blocker, RegLedger's event-driven Forge trigger re-audits the ticket in the background. "
-            "Then an independent C-I-S-O records a dual compliance sign-off, lifting the score to one hundred out of one hundred PASS, "
-            "posting an A-D-F audit comment, and applying the regledger-passed label."
+            "Once the engineer adds a real safety switch, links the team's policy page, and clears the security blocker, "
+            "RegLedger automatically re-checks the ticket in the background. "
+            "Then a security lead records an independent sign-off—flipping the score to one hundred percent ready, "
+            "posting the full trail on the ticket, and marking it safe to ship."
         ),
     },
     {
         "id": "scene_04",
-        "caption": "4/6 · 1-Click Confluence Audit Certificate & Teamwork Graph Context",
+        "caption": "4/6 · Instant Audit Proof Inside Confluence—No More Spreadsheet Panic",
         "text": (
-            "When auditors ask for formal documentation, one click on Publish Confluence Certificate "
-            "creates a formatted Confluence page with every control result, "
-            "Teamwork Graph relationship context across Jira and Confluence, "
-            "and the cryptographic ledger digest—linked straight back to the Jira issue."
+            "When regulators or partner banks ask for proof weeks later, teams usually spend nights hunting through spreadsheets. "
+            "With RegLedger, one click publishes a clean audit certificate straight into Confluence, "
+            "bringing together the people, approvals, and policy links connected to that change."
         ),
     },
     {
         "id": "scene_05",
-        "caption": "5/6 · Rovo Agent + Atlassian MCP Server (6 Reusable Tools)",
+        "caption": "5/6 · Plain-English Release Checks for Any Teammate via Rovo",
         "text": (
-            "RegLedger also powers autonomous workflows. Inside Rovo Chat and over the Atlassian M-C-P server, "
-            "six Forge action tools—including audit-issue-compliance, generate-evidence-packet, "
-            "and inspect-teamwork-context—let A-I agents verify regulatory readiness and export Markdown evidence packets."
+            "Non-technical managers and reviewers don't have to dig through tickets either. "
+            "Inside Rovo, anyone can simply ask if a release is safe to ship, "
+            "and RegLedger hands back a clear summary and ready-to-share evidence report in seconds."
         ),
     },
     {
         "id": "scene_06",
-        "caption": "6/6 · SHA-256 Hash-Chained Ledger & Live Tamper Detection",
+        "caption": "6/6 · Tamper-Proof History & What Solving This Prevents",
         "text": (
-            "Finally, on the Jira Project Audit Ledger, teams can switch seamlessly between Fintech P-C-I D-S-S, "
-            "Healthcare HIPAA, and SOC two. Every audit and sign-off lives in a SHA-256 hash-chained ledger inside Forge Key-Value Store. "
-            "If anyone alters a historical block, RegLedger detects the broken chain immediately. "
-            "Build with context, ship with confidence—that's RegLedger for Jira."
+            "Finally, every check and approval is locked into a tamper-proof history. "
+            "If anyone tries to alter an old record, RegLedger catches it right away. "
+            "Solving this prevents rushed hotfix breaches, stops crippling regulatory fines, protects bank partnerships, "
+            "and lets fintech and healthcare teams ship fast with confidence."
         ),
     },
 ]
@@ -107,7 +104,7 @@ def generate_kokoro(out_dir: Path, voice: str, speed: float) -> list[dict]:
         samples, sr = kokoro.create(scene["text"], voice=voice, speed=speed, lang="en-us")
         sf.write(str(wav_path), samples, sr)
         speech_ms = duration_ms(wav_path)
-        pad_ms = 450 if idx < len(SCENES) - 1 else 900
+        pad_ms = 400 if idx < len(SCENES) - 1 else 900
         total_ms = speech_ms + pad_ms
         print(f"[kokoro:{voice}] {scene['id']} -> {speech_ms/1000:.2f}s (+{pad_ms}ms pad)")
         manifest.append(
@@ -138,9 +135,9 @@ def generate_elevenlabs(out_dir: Path, voice: str) -> list[dict]:
             text=scene["text"],
             output_path=str(mp3_path),
             voice=voice,
-            stability=0.48,
+            stability=0.45,
             similarity_boost=0.85,
-            style=0.12,
+            style=0.15,
         )
         subprocess.run(
             ["ffmpeg", "-y", "-i", str(mp3_path), "-ar", "24000", "-ac", "1", str(wav_path)],
@@ -149,7 +146,7 @@ def generate_elevenlabs(out_dir: Path, voice: str) -> list[dict]:
             stderr=subprocess.DEVNULL,
         )
         speech_ms = duration_ms(wav_path)
-        pad_ms = 450 if idx < len(SCENES) - 1 else 900
+        pad_ms = 400 if idx < len(SCENES) - 1 else 900
         manifest.append(
             {
                 "id": scene["id"],
@@ -168,7 +165,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--provider", choices=["kokoro", "elevenlabs"], default="kokoro")
     parser.add_argument("--voice", default=None)
-    parser.add_argument("--speed", type=float, default=1.03)
+    parser.add_argument("--speed", type=float, default=1.05)
     args = parser.parse_args()
 
     out_dir = ROOT / "demo" / "audio"

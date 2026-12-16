@@ -7,12 +7,12 @@ Built for **Codegeist 2026: Build with context. Ship with confidence.**
 
 ---
 
-## Why RegLedger? (Real 2025–2026 U.S. Data)
+## Why RegLedger? (Real Data: Nigeria + Global)
 
-- **$11.5M average U.S. data breach cost** (+11% YoY; more than 2× the $4.99M global average) — *IBM / Ponemon Cost of a Data Breach Report, July 2026*
-- **#1 & #2 costliest industries globally:** Healthcare (**$6.64M**) and Financial Services (**$6.29M**) — *IBM Report, July 2026*
-- **~141M individuals exposed (811+ large breaches in 2025)** and **~91M individuals (637–660 breaches YTD in 2026)** in U.S. healthcare — *U.S. HHS OCR HIPAA Breach Portal*
-- **PCI-DSS v4.0 Requirement 6.5 (mandatory since March 31, 2025):** Unvetted Jira changes missing security impact assessments, Segregation of Duties (SoD), or rollback procedures remain a primary driver of U.S. fintech audit findings.
+- **Nigeria Fintech Fraud (NIBSS):** Digital payment fraud across Nigerian banks and fintechs surged to **₦52.26 billion** in 2024 (including a single >₦30B internal incident) and remained **₦25.85 billion** in 2025.
+- **Nigeria NDPA Enforcement (NDPC):** The Nigeria Data Protection Commission fined **Fidelity Bank Plc ₦555.8 million** (Aug 2024) and **MultiChoice Nigeria ₦766.2 million** (Jul 2025), and served compliance audit notices to **1,300+ banks, fintechs, and organizations**.
+- **Global Breach Cost (IBM Cost of a Data Breach Report, July 2026):** Average U.S. breach cost hit **$11.5M**, with **Healthcare ($6.64M)** and **Financial Services ($6.29M)** ranking #1 and #2 worldwide.
+- **Global Healthcare Exposure (U.S. HHS OCR):** **~141M individuals** exposed across 811+ large breaches in 2025 and **~91M individuals** across 637–660 breaches YTD in 2026.
 
 **RegLedger for Jira** runs natively on **Atlassian Forge (`nodejs22.x`)** to evaluate live Jira + Confluence + Teamwork Graph context, enforce negation-aware compliance gates automatically on issue updates, publish 1-click Confluence Audit Certificates, expose **6 reusable tools** to **Rovo** and external **MCP** clients, and record every audit & sign-off into a **SHA-256 hash-chained ledger** in Forge Key-Value Store (`@forge/kvs`).
 

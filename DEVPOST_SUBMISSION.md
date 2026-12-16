@@ -14,9 +14,11 @@
 ## Devpost Story (Copy & Paste)
 
 ### Inspiration
-In the United States, regulated software teams face a massive compliance and breach crisis. According to **IBM's July 2026 Cost of a Data Breach Report**, the average U.S. data breach now costs **$11.5 million** (more than double the $4.99M global average), with **Healthcare ($6.64M)** and **Financial Services ($6.29M)** ranking #1 and #2 globally. Meanwhile, the **U.S. HHS OCR HIPAA Breach Portal** logged **~141 million individuals exposed across 811+ large breaches in 2025** and **~91 million across 637–660 breaches YTD in 2026**, and **PCI-DSS v4.0 Requirement 6.5** (mandatory since March 31, 2025) continues to flag U.S. fintechs for missing security impact documentation, Segregation of Duties (SoD) gaps, and missing rollback plans in Jira.
+Across regulated industries—from fast-scaling fintechs in Lagos to healthcare networks in the United States—one rushed software change inside Jira can trigger a multi-million-dollar disaster:
+- In **Nigeria**, NIBSS reported **₦52.26 billion** lost to digital payment fraud in 2024 (including a single >₦30B internal incident) and **₦25.85 billion** in 2025, while the **Nigeria Data Protection Commission (NDPC)** issued **₦555.8M** (Fidelity Bank) and **₦766.2M** (MultiChoice Nigeria) administrative fines and served audit notices to **1,300+ organizations**.
+- Globally, **IBM's July 2026 Cost of a Data Breach Report** puts average U.S. breach costs at **$11.5M**, with **Healthcare ($6.64M)** and **Financial Services ($6.29M)** ranking #1 and #2 worldwide, and the **U.S. HHS OCR Portal** logged **~141M individuals exposed in 2025** and **~91M YTD in 2026**.
 
-We built **RegLedger for Jira** to turn live Jira, Confluence, and Teamwork Graph context into an automated, tamper-evident compliance gate right inside Atlassian Cloud.
+Yet engineering teams still rush Friday hotfixes in Jira writing *"no rollback plan yet"* or *"testing later"*, approving their own tickets while policy docs and security blockers sit in separate tabs. We built **RegLedger for Jira** to turn live Jira, Confluence, and Teamwork Graph context into an automated, tamper-evident compliance gate right inside Atlassian Cloud.
 
 ### What it does
 - **Negation-Aware & Blocker-Aware Compliance Gate (`jira:issuePanel` + `trigger`):** Evaluates Jira tickets against **Fintech (PCI-DSS 4.0 & NDPA)**, **Healthcare (HIPAA §164.312)**, or **SOC 2 CC8.1** controls. Rejects deferral traps like *"We have no rollback plan yet"* or *"Testing is TBD"*, checks unresolved `is blocked by` links, recognizes independent peer-review comments, and auto-audits tickets in the background via `avi:jira:updated:issue`.
