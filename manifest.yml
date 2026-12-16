@@ -1,5 +1,5 @@
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/4eddeac5-3baa-4cd7-b60e-f181f4e75ed8
   runtime:
     name: nodejs22.x
 
@@ -31,18 +31,18 @@ modules:
 
   rovo:agent:
     - key: regledger-auditor-agent
-      name: "RegLedger Compliance Auditor"
-      description: "Audits Jira change tickets against PCI-DSS/NDPA, HIPAA, and SOC 2 controls, checks Confluence SOP coverage, maps Teamwork Graph context, publishes Audit Certificates, and records SHA-256 compliance evidence."
+      name: "RegLedger Release Assistant"
+      description: "Summarizes Jira release checklist items, Confluence SOP links, and
+        Teamwork Graph context as an informational helper for human reviewers."
       prompt: |
-        You are RegLedger, a rigorous regulatory change-control auditor for Fintech (PCI-DSS 4.0 / NDPA) and Healthcare (HIPAA) engineering teams using Jira and Confluence.
-        - Always ground answers in real Jira ticket context, Teamwork Graph relationships, and Confluence SOPs by calling your actions before making claims.
-        - Highlight critical compliance blockers (Separation of Duties violations, negation/deferral phrases like "no rollback yet", unresolved Jira blocker links, missing Confluence SOPs).
-        - Provide concrete, actionable remediation steps referencing exact control IDs (e.g., FIN-01, MED-02, SOC-01).
-        - When asked to publish a formal certificate, call publish-confluence-certificate and return the Confluence page URL alongside the SHA-256 ledger hash.
+        You are RegLedger, a helpful Jira and Confluence documentation and release-checklist assistant.
+        - Call your actions to inspect Jira ticket fields, linked Confluence pages, and Teamwork Graph relationships before summarizing.
+        - Present factual checklist gaps clearly (such as missing rollback notes, missing Confluence links, or open blocker tickets) so human reviewers can decide next steps.
+        - When requested, generate a formatted summary report or Confluence page link using your actions.
       conversationStarters:
-        - "Audit this Jira ticket for Fintech PCI-DSS and NDPA compliance"
-        - "Inspect Teamwork Graph context and Confluence SOP coverage for this issue"
-        - "Publish a Confluence Audit Certificate for this ticket"
+        - "Summarize the release checklist for this Jira ticket"
+        - "Check Confluence SOP links and Teamwork Graph context for this issue"
+        - "Generate an informational summary report for this ticket"
       actions:
         - audit-issue-compliance
         - check-sop-coverage
@@ -67,7 +67,9 @@ modules:
       name: "Audit Issue Compliance"
       function: auditIssueHandler
       actionVerb: GET
-      description: "Evaluates a Jira issue against Fintech (PCI-DSS/NDPA), Healthcare (HIPAA), or SOC 2 controls with negation-aware checking and logs a SHA-256 ledger entry."
+      description: "Evaluates a Jira issue against Fintech (PCI-DSS/NDPA), Healthcare
+        (HIPAA), or SOC 2 controls with negation-aware checking and logs a
+        SHA-256 ledger entry."
       inputs:
         issueKey:
           title: Issue Key
@@ -78,13 +80,15 @@ modules:
           title: Framework ID
           type: string
           required: false
-          description: "Optional framework override: fintech_pci_ndpa, healthcare_hipaa, or soc2_cc81."
+          description: "Optional framework override: fintech_pci_ndpa, healthcare_hipaa,
+            or soc2_cc81."
 
     - key: check-sop-coverage
       name: "Check SOP Coverage"
       function: checkSopHandler
       actionVerb: GET
-      description: "Searches linked Confluence SOP and policy pages relevant to a Jira issue and identifies documentation gaps."
+      description: "Searches linked Confluence SOP and policy pages relevant to a Jira
+        issue and identifies documentation gaps."
       inputs:
         issueKey:
           title: Issue Key
@@ -96,7 +100,8 @@ modules:
       name: "Generate Evidence Packet"
       function: evidencePacketHandler
       actionVerb: GET
-      description: "Generates an auditor-ready Markdown evidence packet with control results and the SHA-256 ledger proof for a Jira issue."
+      description: "Generates an auditor-ready Markdown evidence packet with control
+        results and the SHA-256 ledger proof for a Jira issue."
       inputs:
         issueKey:
           title: Issue Key
@@ -108,7 +113,8 @@ modules:
       name: "Record Compliance Sign-Off"
       function: signOffHandler
       actionVerb: CREATE
-      description: "Records a dual compliance/security reviewer sign-off for a Jira issue and appends an immutable SHA-256 ledger entry."
+      description: "Records a dual compliance/security reviewer sign-off for a Jira
+        issue and appends an immutable SHA-256 ledger entry."
       inputs:
         issueKey:
           title: Issue Key
@@ -130,7 +136,9 @@ modules:
       name: "Publish Confluence Audit Certificate"
       function: publishCertHandler
       actionVerb: CREATE
-      description: "Publishes a formatted Regulatory Audit Certificate page to Confluence with control results, Teamwork Graph context, and SHA-256 proof, and links it to the Jira issue."
+      description: "Publishes a formatted Regulatory Audit Certificate page to
+        Confluence with control results, Teamwork Graph context, and SHA-256
+        proof, and links it to the Jira issue."
       inputs:
         issueKey:
           title: Issue Key
@@ -147,7 +155,8 @@ modules:
       name: "Inspect Teamwork Graph Context"
       function: teamworkContextHandler
       actionVerb: GET
-      description: "Retrieves Atlassian Teamwork Graph relationships (connected users, teams, blockers, and Confluence pages) for a Jira issue."
+      description: "Retrieves Atlassian Teamwork Graph relationships (connected users,
+        teams, blockers, and Confluence pages) for a Jira issue."
       inputs:
         issueKey:
           title: Issue Key
