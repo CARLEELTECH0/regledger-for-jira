@@ -232,7 +232,7 @@ const IssuePanelView = ({ issueKey }) => {
         <SectionMessage
           appearance={
             report.verdict === 'PASS'
-              ? 'confirmation'
+              ? 'success'
               : report.verdict === 'NEEDS_REVIEW'
               ? 'warning'
               : 'error'
@@ -270,7 +270,7 @@ const IssuePanelView = ({ issueKey }) => {
         </Inline>
 
         {certResult && (
-          <SectionMessage appearance="confirmation">
+          <SectionMessage appearance="success">
             <Text>
               Certificate Page #{certResult.pageId}:{' '}
               <Link href={certResult.url}>{certResult.title}</Link>
@@ -626,7 +626,7 @@ const ProjectPageView = ({ projectKey }) => {
           <TabPanel>
             <Box paddingBlockStart="space.200">
               <Stack space="space.200">
-                <SectionMessage appearance="confirmation">
+                <SectionMessage appearance="success">
                   <Text>
                     {dashboard.securitySummary?.dataResidency}{' '}
                     {dashboard.securitySummary?.externalServers}{' '}
